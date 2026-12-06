@@ -8,6 +8,11 @@ class UpdatePolicyTest {
  private val installed=ApkIdentity("com.everyonesoftware.daemon",100,"0.1.100",false,listOf(byteArrayOf(9)))
  private val archive=installed.copy(code=101,version="0.1.101")
  @Test fun sameSignerHigherVersionIsAccepted() { verifyApkPolicy(installed,archive,offer) }
+ @Test fun matchingInstalledAndArchiveSignersStillRequireManifestPin() {
+  assertThrows(IllegalArgumentException::class.java) {
+   verifyApkPolicy(installed,archive,offer.copy(signer=sha256(byteArrayOf(8))))
+  }
+ }
  @Test fun legacyAgentCannotInstallDaemonOrUpdateThroughDaemonPolicy() {
   val agent=installed.copy(packageName="com.everyonesoftware.agent")
   val agentArchive=archive.copy(packageName=agent.packageName)

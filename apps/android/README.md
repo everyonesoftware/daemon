@@ -100,6 +100,12 @@ Daemon discovers updates in `everyonesoftware/daemon` using
 download is `Daemon-android-0.1.N.apk`. Do not publish a Daemon APK under Agent's
 old updater asset name.
 
+Daemon verifies the APK with `apksig` and pins its signer to the release
+manifest before using Android Common's installer handoff. If Android blocks
+installs from Daemon, use **Open install permission settings**, allow installs,
+then return and tap **Install update**. Android still asks for confirmation.
+Leaving the update panel or pausing Daemon invalidates an in-flight tap.
+
 Keep the existing dedicated Android signing identity and `AGENT_KEYSTORE_*` /
 `AGENT_KEY_*` environment supplied by the release job.
 Never print signing variables or put keystores in this checkout. `assembleRelease`

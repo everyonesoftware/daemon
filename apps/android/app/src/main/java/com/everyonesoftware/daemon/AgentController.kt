@@ -41,6 +41,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  private var api: AgentApi? = null
  private var epoch = 0
  private var navigationGeneration = 0
+ internal val navigationRevision: Int get() = navigationGeneration
  private var settingsRefreshPending = false
  private var activeJob: Job? = null
  private var pollJob: Job? = null

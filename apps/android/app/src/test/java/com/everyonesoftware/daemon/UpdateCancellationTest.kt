@@ -21,15 +21,17 @@ class UpdateCancellationTest {
    val root = "https://github.com/everyonesoftware/daemon/releases/download/v0.1.$code/"
    server.enqueue(MockResponse().setBody("""[{"tag_name":"v0.1.$code","published_at":"2026-11-19T00:00:00Z","draft":false,"prerelease":false,"assets":[{"name":"Daemon-android.apk","size":3,"browser_download_url":"${root}Daemon-android.apk"},{"name":"daemon-android-release.json","browser_download_url":"${root}daemon-android-release.json"}]}]"""))
    server.enqueue(MockResponse().setBody("""{"schemaVersion":1,"platform":"android","versionCode":$code,"versionName":"0.1.$code","commit":"${"a".repeat(40)}","apk":{"name":"Daemon-android.apk","size":3,"sha256":"${sha256("new".toByteArray())}"},"signingCertificateSha256":"${"b".repeat(64)}"}"""))
-   val target = File(temporary.root,"updates/update.apk")
+   val staging = File(temporary.root,"updates")
+   val paths = mutableListOf<File>()
    val started = CompletableDeferred<Unit>()
    val cleanupEntered = CompletableDeferred<Unit>()
    val releaseCleanup = CompletableDeferred<Unit>()
    val cleanupFinished = CompletableDeferred<Unit>()
    var attempts = 0
-   val manager = UpdateManager(backgroundScope,UpdateClient(server.url("/")),target,
+   val manager = UpdateManager(backgroundScope,UpdateClient(server.url("/")),staging,
     downloadFile = { _, file, progress ->
      attempts++
+     paths.add(file)
      if(attempts == 1) {
       file.writeText("old")
       started.complete(Unit)
@@ -64,7 +66,7 @@ class UpdateCancellationTest {
    cleanupFinished.await()
    manager.state.first { it.phase == "Update available" }
    runCurrent()
-   assertFalse(target.exists())
+   assertFalse(paths.single().exists())
    assertEquals(0f,manager.state.value.progress)
    assertEquals("Download cancelled",manager.state.value.error)
    manager.download()
@@ -72,7 +74,8 @@ class UpdateCancellationTest {
    runCurrent()
    assertEquals(2,attempts)
    assertEquals("Ready to install",manager.state.value.phase)
-   assertEquals("new",target.readText())
+   assertNotEquals(paths[0],paths[1])
+   assertEquals("new",paths[1].readText())
    assertEquals(1f,manager.state.value.progress)
   }
  }

@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,9 +45,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import net.everyonesoftware.android.updates.UpdateApkHandoff
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -263,7 +269,7 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
 @Composable private fun SettingsView(controller: AgentController,state: AgentState,updates: UpdateManager?) {
  LazyColumn(Modifier.fillMaxSize().testTag("settings-scroll"),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
   item { Section("Themes") { ThemePicker() } }
-  item { Section("Updates") { UpdatesView(updates) } }
+  item { Section("Updates") { UpdatesView(updates,controller) } }
   item { Section("Connection") { Text("Home server",style=MaterialTheme.typography.titleMedium); Text(state.endpoint); Text(state.user?.text("username").orEmpty()); Action("Refresh connection",!state.busy) { controller.refreshSettings() }; Action("Change server",!state.busy) { controller.changeServer() } } }
   item { Section("ChatGPT Connection") { ChatGPTView(controller,state) } }
   item { Section("Web Research") { ResearchSettings(controller,state) } }
@@ -291,10 +297,27 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
  }
  Action("Refresh permissions",!state.busy) { controller.refreshPermissions() }
 }
-@Composable private fun UpdatesView(manager: UpdateManager?) {
- val context=LocalContext.current
+@Composable private fun UpdatesView(manager: UpdateManager?,controller: AgentController) {
  Text("Current Version: ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.titleMedium)
  if(manager==null) { Text("Not checked yet"); return }
+ val lifecycle=LocalLifecycleOwner.current.lifecycle
+ val session=remember(manager,controller,lifecycle) { UpdateInstallSession() }
+ var canInstall by remember(session) { mutableStateOf(manager.canInstall()) }
+ val launcher=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+  // A result only refreshes permission state; neither result can start an install.
+  canInstall=manager.canInstall()
+ }
+ DisposableEffect(session) {
+  val observer=LifecycleEventObserver { _, event ->
+   when(event) {
+    Lifecycle.Event.ON_PAUSE -> session.invalidate()
+    Lifecycle.Event.ON_RESUME -> { canInstall=manager.canInstall() }
+    else -> Unit
+   }
+  }
+  lifecycle.addObserver(observer)
+  onDispose { session.invalidate(); lifecycle.removeObserver(observer) }
+ }
  val state by manager.state.collectAsState()
  val working=state.phase in setOf("Checking…","Downloading…","Verifying…")
  Action("Check for updates",!working && state.phase!="Ready to install") { manager.check() }
@@ -305,7 +328,23 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
    else { val notes=state.notes!!; listOf(false,true).forEach { fixes -> val rows=notes.filter { it.visible && it.fix==fixes }; if(rows.isNotEmpty()) { Text(if(fixes) "Fixes" else "Improvements",color=MaterialTheme.colorScheme.primary); rows.forEach { Text("• ${it.bullet}") } } }; Disclosure("Commit details") { SelectionContainer { Column { Text("${BuildConfig.SOURCE_COMMIT}…${state.offer!!.commit}"); notes.forEach { Text("${it.sha.take(7)} ${it.subject}",style=MaterialTheme.typography.bodySmall) } } } } }
   }
   if(working) { Text(state.phase); LinearProgressIndicator(progress={ state.progress },modifier=Modifier.fillMaxWidth()); if(state.phase=="Downloading…") Action("Cancel download") { manager.cancelDownload() } }
-  else if(state.phase=="Ready to install") Button(onClick={ manager.install { context.startActivity(it) } }) { Text("Install update") }
+  else if(state.phase=="Ready to install") {
+   val wantsInstaller=canInstall
+   if(!wantsInstaller) Text("Allow installs from Daemon in Android settings, then return and tap Install update.")
+   Button(enabled=!state.preparingInstall,onClick={
+    val revision=controller.navigationRevision
+
+    manager.install(session,isForeground={
+     lifecycle.currentState==Lifecycle.State.RESUMED && controller.navigationRevision==revision &&
+      controller.state.value.screen=="settings" && controller.state.value.user!=null
+    }) { handoff ->
+     when(handoff) {
+      is UpdateApkHandoff.NeedsPermission -> { canInstall=false; if(!wantsInstaller) launcher.launch(handoff.intent) }
+      is UpdateApkHandoff.Ready -> { canInstall=true; if(wantsInstaller) launcher.launch(handoff.intent) }
+     }
+    }
+   }) { Text(if(state.preparingInstall) "Preparing…" else if(wantsInstaller) "Install update" else "Open install permission settings") }
+  }
   else Button(onClick={ manager.download() }) { Text("Download update") }
  }
  if(state.error.isNotEmpty()) Text(state.error,color=MaterialTheme.colorScheme.error)

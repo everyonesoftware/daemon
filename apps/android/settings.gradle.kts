@@ -4,7 +4,10 @@ dependencyResolutionManagement {
  repositories {
   exclusiveContent {
    forRepository { maven { url = uri("https://everyonesoftware.github.io/android-common-maven/maven2/") } }
-   filter { includeModule("net.everyonesoftware.android", "launcher-icons") }
+   filter {
+    includeModule("net.everyonesoftware.android", "launcher-icons")
+    includeModule("net.everyonesoftware.android", "updates-ui")
+   }
   }
   google()
   mavenCentral()

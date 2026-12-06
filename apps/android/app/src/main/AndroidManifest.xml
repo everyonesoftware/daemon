@@ -22,6 +22,5 @@
   <activity-alias android:name=".BarnOwlLauncher" android:targetActivity=".LauncherActivity" android:exported="true" android:enabled="false" android:icon="@mipmap/daemon_barn_owl">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity-alias>
-  <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths"/></provider>
  </application>
 </manifest>
