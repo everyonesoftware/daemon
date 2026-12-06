@@ -124,7 +124,7 @@ try{
  ok(await js("document.querySelector('#research-budget-maximum').value==='2200' && /Unsaved/.test(document.querySelector('#research-budget-feedback').textContent)"),'Normal metadata rerenders preserve cap edits');
  await editBudget('research-budget-maximum','2100');
  mode='exhausted';await click('research-key-check');await settled();
- ok(await js("/Agent search cap/.test(document.querySelector('#research-key-error').textContent) && !/Brave rate limit|rejected this key/.test(document.querySelector('#research-key-error').textContent)"),'Cap exhaustion gives cap actions, not provider rate-limit or invalid-key errors');mode='';
+ ok(await js("/Daemon search cap/.test(document.querySelector('#research-key-error').textContent) && !/Brave rate limit|rejected this key/.test(document.querySelector('#research-key-error').textContent)"),'Cap exhaustion gives cap actions, not provider rate-limit or invalid-key errors');mode='';
  ok(await js("!document.querySelector('#research-usage-panel').hidden && /No usage snapshot yet/.test(document.querySelector('#research-usage-windows').textContent)"),'Missing headers show unknown usage, never zero');
  const observed='2026-11-12T18:42:00Z',future='2099-12-01T08:00:00Z';
  const quota=(remaining,limit=2000,reset=future)=>({observed_at:observed,windows:[{limit:1,remaining:0,reset_at:'2026-11-12T18:42:01Z',window_seconds:1},{limit,remaining,reset_at:reset,window_seconds:2592000}]});

@@ -52,7 +52,7 @@ func TestResearchHistoryDisabledCap(t *testing.T) {
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	v := readResearchHistory(t, h, c, "24h")
-	if v.Provider != "brave" || v.RemainingPercent != nil || v.RemainingCount != nil || v.Points == nil || len(v.Points) != 0 || v.Warning != "Enable an Agent cap to chart remaining searches." {
+	if v.Provider != "brave" || v.RemainingPercent != nil || v.RemainingCount != nil || v.Points == nil || len(v.Points) != 0 || v.Warning != "Enable a Daemon cap to chart remaining searches." {
 		t.Fatalf("disabled: %+v", v)
 	}
 	if v.ObservedAt != now.Unix() || v.GapSeconds != 0 || v.WindowID != "24h" || len(v.Windows) != 3 {
@@ -234,7 +234,7 @@ func TestResearchHistorySuccessfulCycleAndWindows(t *testing.T) {
 				t.Fatalf("unordered: %+v", v.Points)
 			}
 		}
-		if v.ResetAt != time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix() || v.PeriodStart != time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).Unix() || v.TrackingStartedAt != time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC).Unix() || !strings.Contains(v.Scope, "Agent") {
+		if v.ResetAt != time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix() || v.PeriodStart != time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC).Unix() || v.TrackingStartedAt != time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC).Unix() || !strings.Contains(v.Scope, "Daemon") {
 			t.Fatalf("metadata: %+v", v)
 		}
 	}

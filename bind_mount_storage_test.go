@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -138,8 +139,9 @@ func TestCredentialStoreRejectsBroadLegacyPermissions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "siwc-token.json"), data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newFileCredentialStore(dir).Load(); err == nil {
-		t.Fatal("loaded a group/world-readable legacy credential file")
+	markBroadCredentialFixture(t, filepath.Join(dir, "siwc-token.json"))
+	if _, err := newFileCredentialStore(dir).Load(); err == nil || err.Error() != "credential file permissions are too broad" {
+		t.Fatalf("expected legacy credential permission rejection, got %v", err)
 	}
 }
 
@@ -149,7 +151,8 @@ func assertStorageMode(t *testing.T, path string, want os.FileMode) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := info.Mode().Perm(); got != want {
+	// Keep the existence check everywhere; Windows DOS mode bits do not encode ACLs.
+	if got := info.Mode().Perm(); runtime.GOOS != "windows" && got != want {
 		t.Errorf("%s permissions = %04o, want %04o", filepath.Base(path), got, want)
 	}
 }

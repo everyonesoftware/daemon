@@ -72,7 +72,7 @@ try{
  assert.match(bravePath,/ C /,'Brave ledger history uses a smoothed display curve');
  assert.doesNotMatch(bravePath,/ [HV] /,'Brave display no longer uses the old step line');
  assert.match(await js("document.getElementById('usage-history-value').textContent"),/^5 searches left$/,'The smoothed chart retains the exact ledger balance');
- assert.match(await js("document.getElementById('usage-history-note').textContent"),/Agent cap.*time-smoothed.*exact readings/,'Brave discloses display-only smoothing');
+ assert.match(await js("document.getElementById('usage-history-note').textContent"),/Daemon cap.*time-smoothed.*exact readings/,'Brave discloses display-only smoothing');
  await capture('history-brave-desktop');await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true,'Mobile page overflows');await capture('history-brave-mobile');await click('usage-history-close');
  // History reads must never create extra searches, inference, or budget events.
  const after=await js("fetch('/api/research/settings').then(r=>r.json())");assert.equal(after.settings.budget.used,5);assert.deepEqual(errors,[],'Runtime exceptions');

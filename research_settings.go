@@ -366,7 +366,7 @@ func (s *researchSettingsService) handler(w http.ResponseWriter, r *http.Request
 		} else {
 			adapter = s.webWithUsage(user.ID, current)
 		}
-		_, verifyErr := adapter.search(ctx, "Agent connection test")
+		_, verifyErr := adapter.search(ctx, "Daemon connection test")
 		if verifyErr != nil {
 			if errors.Is(verifyErr, errResearchBudgetExhausted) || errors.Is(verifyErr, errResearchBudgetUnavailable) {
 				fresh, e := s.current(user.ID)

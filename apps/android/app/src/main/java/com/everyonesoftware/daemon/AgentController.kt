@@ -67,7 +67,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
    try { block() } catch(c: CancellationException) { throw c } catch(e: Exception) {
     if(captured == epoch) {
      if(e is ApiFailure && e.status == 401 && e.data.text("action") != "reauthorize") {
-      // Confirm an actual expired Agent cookie, not a rejected password/provider credential.
+      // Confirm an actual expired Daemon session, not a rejected password/provider credential.
       val alive = try { api?.get("/api/auth/me") != null } catch (_: Exception) { false }
       if(!alive) { invalidate(); api?.forget(); update { AgentState(endpoint=it.endpoint,error="Session expired. Sign in again.") }; return@launch }
      }

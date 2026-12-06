@@ -96,14 +96,7 @@ func TestCredentialStoreMigratesLegacyTokenFileAtomically(t *testing.T) {
 	if _, err := os.Stat(legacyPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("legacy token file still exists after migration: %v", err)
 	}
-	statePath := filepath.Join(dir, "siwc-profiles.json")
-	info, err := os.Stat(statePath)
-	if err != nil {
-		t.Fatalf("stat migrated state: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0600 {
-		t.Fatalf("profile state permissions = %04o, want 0600", got)
-	}
+	assertStorageMode(t, filepath.Join(dir, "siwc-profiles.json"), 0600)
 }
 
 func TestCredentialProfileStateRejectsUnverifiedActiveAccount(t *testing.T) {

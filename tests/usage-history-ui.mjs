@@ -131,7 +131,7 @@ let resolve;delayed=new Promise(r=>{resolve=r;});const pending=env.readHistory()
 assert.equal(requests.at(-1).options.signal.aborted,true,'Closing aborts an in-flight read');
 resolve({ok:true,json:async()=>({...data,scope:'wrong late data'})});await pending;delayed=null;
 assert.notEqual(el('usage-history-scope').textContent,'wrong late data');
-env.fetch=async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>({...brave,remaining_percent:null,points:[],warning:'Agent cap is disabled'})};};
+env.fetch=async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>({...brave,remaining_percent:null,points:[],warning:'Daemon cap is disabled'})};};
 await env.openHistory('brave',el('usage-history-open-brave'));
 assert.equal(requests.at(-1).url,'/api/research/history?range=24h');
 assert.equal(el('usage-history-window-label').hidden,true,'No cross-provider or Brave window tabs');
@@ -262,7 +262,7 @@ env.fetch=async()=>({ok:true,json:async()=>({...brave,remaining_count:80})});
 await env.openHistory('brave',el('usage-history-open-brave'));
 assert.match(el('usage-history-plot').innerHTML,/class="usage-history-recorded"[^>]*d="[^"]* C /,'Brave uses the same time-smoothed curve as ChatGPT');
 assert.doesNotMatch(el('usage-history-plot').innerHTML,/class="usage-history-recorded"[^>]*d="[^"]* H /,'Brave display is no longer a step line');
-assert.match(el('usage-history-note').textContent,/Agent cap.*time-smoothed.*exact readings/,'Brave discloses display smoothing too');
+assert.match(el('usage-history-note').textContent,/Daemon cap.*time-smoothed.*exact readings/,'Brave discloses display smoothing too');
 assert.equal(el('usage-history-value').textContent,'80 searches left','Smoothing cannot alter the exact search count');
 key('Home');key('ArrowRight');
 assert.match(el('usage-history-tip-text').textContent,/90% remaining.*Recorded/,'Inspection retains the original ledger event balance');
@@ -362,7 +362,7 @@ if (process.argv.includes('--browser')) {
     const result={...data,scope:'ChatGPT · weekly allowance',observed_at:t,tracking_started_at:t-86400,period_start:t-86400,reset_at:t+7200,points:points.map(p=>({...p,at:p.at-now+t,reset_at:t+7200})),window_id:'weekly',windows:[{id:'weekly',label:'Weekly allowance'},{id:'five',label:'5-hour allowance'}]};
     if(dailyHistory)Object.assign(result,{remaining_percent:dailyData.remaining_percent,reset_at:t+604800,points:(dailyHistory==='idle'?idleHourData.points:dailyPoints).map(p=>({...p,at:p.at-now+t,reset_at:t+604800}))});
     if(dailyHistory==='stairs')Object.assign(result,{remaining_percent:29,reset_at:t+241920,points:Array.from({length:481},(_,i)=>({at:t-28800+i*60,remaining_percent:37-Math.floor(i/60),reset_at:t+241920}))});
-    if(url.pathname==='/api/research/history')Object.assign(result,{provider:'brave',scope:'Brave Search · Agent cap',gap_seconds:0,remaining_count:80,remaining_percent:80,points:[{at:t-7200,remaining_percent:100},{at:t-1800,remaining_percent:90},{at:t,remaining_percent:80}],...(capDisabled?{remaining_percent:null,points:[],warning:'Agent cap is disabled'}:{})});
+    if(url.pathname==='/api/research/history')Object.assign(result,{provider:'brave',scope:'Brave Search · Daemon cap',gap_seconds:0,remaining_count:80,remaining_percent:80,points:[{at:t-7200,remaining_percent:100},{at:t-1800,remaining_percent:90},{at:t,remaining_percent:80}],...(capDisabled?{remaining_percent:null,points:[],warning:'Daemon cap is disabled'}:{})});
     if(url.searchParams.get('window_id')==='five')Object.assign(result,{scope:'ChatGPT · 5-hour allowance',window_id:'five'});
     if(sparseHistory)result.points=result.points.slice(-4);
     if(gapHistory)Object.assign(result,{remaining_percent:60,points:sparsePoints.map(p=>({...p,at:p.at-now+t,reset_at:t+7200}))});
@@ -549,7 +549,7 @@ if (process.argv.includes('--browser')) {
     await until("document.getElementById('usage-history-value').textContent==='80 searches left' && !!document.getElementById('usage-history-forecast')");
     assert.match(await js("document.querySelector('.usage-history-recorded').getAttribute('d')"),/ C /,'Native Brave chart uses smoothed history');
     assert.doesNotMatch(await js("document.querySelector('.usage-history-recorded').getAttribute('d')"),/ [HV] /,'Native Brave chart no longer renders steps');
-    assert.match(await js("document.getElementById('usage-history-note').textContent"),/Agent cap.*time-smoothed.*exact readings/);
+    assert.match(await js("document.getElementById('usage-history-note').textContent"),/Daemon cap.*time-smoothed.*exact readings/);
     assert.match(await js("document.getElementById('usage-history-hourly-rate').textContent"),/Last hour: 20%/);
     const curvePoint=await js("(()=>{const p=document.querySelector('.usage-history-recorded'),v=p.getPointAtLength(p.getTotalLength()*.35),s=new DOMPoint(v.x,v.y).matrixTransform(p.getScreenCTM());return {x:s.x,y:s.y};})()");
     await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...curvePoint});

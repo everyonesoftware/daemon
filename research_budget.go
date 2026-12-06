@@ -26,7 +26,7 @@ type researchBudget struct {
 	ResetAt           string `json:"reset_at"`
 }
 
-var errResearchBudgetExhausted = errors.New("Agent's Brave Search request cap has been reached. New searches are stopped until the period resets or you change the cap in Research settings.")
+var errResearchBudgetExhausted = errors.New("Daemon's Brave Search request cap has been reached. New searches are stopped until the period resets or you change the cap in Research settings.")
 var errResearchBudgetUnavailable = errors.New("Brave Search request tracking is unavailable. No new search can start until tracking is available again.")
 
 func migrateResearchBudget(db *sql.DB) error {

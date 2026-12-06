@@ -27,7 +27,7 @@ func (s *siwcService) profilesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if requestIsCrossSite(r) {
-		writeChatError(w, http.StatusForbidden, "Manage ChatGPT accounts from a browser on the Agent host.")
+		writeChatError(w, http.StatusForbidden, "Manage ChatGPT accounts from a browser on the Daemon host.")
 		return
 	}
 	profiles, err := s.store.ListProfiles()
@@ -62,7 +62,7 @@ func (s *siwcService) selectProfileHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if requestIsCrossSite(r) {
-		writeChatError(w, http.StatusForbidden, "Manage ChatGPT accounts from a browser on the Agent host.")
+		writeChatError(w, http.StatusForbidden, "Manage ChatGPT accounts from a browser on the Daemon host.")
 		return
 	}
 	var body struct {

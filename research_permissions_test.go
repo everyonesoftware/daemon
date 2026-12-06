@@ -46,7 +46,7 @@ func TestSearchPermissionScopes(t *testing.T) {
 			if err := json.Unmarshal(body.Tools, &tools); err != nil || len(tools) != 1 || tools[0].Function.Name != "web_search" {
 				t.Errorf("expected only the search tool: %s", body.Tools)
 			} else {
-				for _, guidance := range []string{"explicitly asks you to search the web", "current public facts", "before answering", "Agent checks permission", "Never include private information"} {
+				for _, guidance := range []string{"explicitly asks you to search the web", "current public facts", "before answering", "Daemon checks permission", "Never include private information"} {
 					if !strings.Contains(tools[0].Function.Description, guidance) {
 						t.Errorf("search tool description lacks %q", guidance)
 					}

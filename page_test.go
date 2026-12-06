@@ -22,7 +22,7 @@ func TestDaemonBranding(t *testing.T) {
 	if count := strings.Count(homePage, `<span class="mark" aria-hidden="true"></span>Daemon`); count != 3 {
 		t.Errorf("loading, login and sidebar must all use the Daemon lockup; got %d", count)
 	}
-	for _, required := range []string{`url('/icons/agent.svg')`, `<link rel="icon" type="image/svg+xml" href="/icons/agent.svg">`} {
+	for _, required := range []string{`url('/icons/daemon-fox.svg')`, `<link rel="icon" type="image/svg+xml" href="/icons/daemon-fox.svg">`} {
 		if !strings.Contains(homePage, required) {
 			t.Errorf("default Daemon artwork is missing %s", required)
 		}

@@ -5,6 +5,14 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { affected } from '../scripts/native-selection.mjs';
 
+test('the web shell uses Daemon for settings, accessible labels and memory exports', () => {
+ const page = readFileSync(new URL('../page.go', import.meta.url), 'utf8');
+ assert.match(page, /<label for="connection-password">Daemon password<\/label>/);
+ assert.match(page, /aria-label="Successful requests used toward Daemon cap"/);
+ assert.match(page, /link\.download = 'daemon-memories\.json'/);
+ assert.doesNotMatch(page, /\bAgent\b|\/icons\/agent\.svg/);
+});
+
 test('the six Daemon themes share one ordered catalog with accessible foreground colors', () => {
  const load = path => JSON.parse(readFileSync(new URL('../' + path, import.meta.url), 'utf8'));
  const catalog = load('pwa/daemon-themes.json');

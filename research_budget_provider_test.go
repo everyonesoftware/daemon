@@ -53,7 +53,7 @@ func TestResearchBudgetApprovedResearchContinuesWithEvidence(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"search2","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"another search\"}"}}]}}]}`)
 		case 3:
-			for _, text := range []string{"Your Agent search request limit has been reached.", "No search was sent.", "Continue with existing evidence or public-page retrieval", "change the cap in Settings or wait until reset", "Collected evidence"} {
+			for _, text := range []string{"Your Daemon search request limit has been reached.", "No search was sent.", "Continue with existing evidence or public-page retrieval", "change the cap in Settings or wait until reset", "Collected evidence"} {
 				if !strings.Contains(messages, text) {
 					t.Error("actionable cap result/evidence missing", text, messages)
 				}

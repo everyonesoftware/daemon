@@ -78,7 +78,7 @@ func (s *accountStore) scopedPasswordSIWCHandler(base *siwcService, start bool, 
 		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if start && mediaType == "application/x-www-form-urlencoded" {
 			if r.ParseForm() != nil || len(r.PostForm["password"]) != 1 {
-				writeChatError(w, http.StatusBadRequest, "Enter your Agent password.")
+				writeChatError(w, http.StatusBadRequest, "Enter your Daemon password.")
 				return
 			}
 			for key, values := range r.PostForm {
@@ -104,7 +104,7 @@ func (s *accountStore) scopedPasswordSIWCHandler(base *siwcService, start bool, 
 		// used for selecting and disconnecting saved connections.
 		if start {
 			if !isLoopbackHost(r.Host) {
-				writeChatError(w, http.StatusForbidden, "ChatGPT authorization requires a browser on the local Agent host because the callback uses loopback.")
+				writeChatError(w, http.StatusForbidden, "ChatGPT authorization requires a browser on the local Daemon host because the callback uses loopback.")
 				return
 			}
 			if r.URL.Query().Get("mode") == "" && body.ExpectedActiveProfileID == nil {
@@ -126,7 +126,7 @@ func (s *accountStore) scopedPasswordSIWCHandler(base *siwcService, start bool, 
 			return
 		}
 		if body.Password == "" || len(body.Password) > 72 {
-			writeChatError(w, http.StatusUnauthorized, "Enter your current Agent password.")
+			writeChatError(w, http.StatusUnauthorized, "Enter your current Daemon password.")
 			return
 		}
 		if !start && body.ExpectedActiveProfileID != nil {
@@ -150,7 +150,7 @@ func (s *accountStore) scopedPasswordSIWCHandler(base *siwcService, start bool, 
 		<-connectionPasswordSlots
 		body.Password = ""
 		if !valid {
-			writeChatError(w, http.StatusUnauthorized, "Invalid current Agent password.")
+			writeChatError(w, http.StatusUnauthorized, "Invalid current Daemon password.")
 			return
 		}
 		cookie, _ := r.Cookie(authCookieName)
@@ -170,7 +170,7 @@ func (s *accountStore) scopedPasswordSIWCHandler(base *siwcService, start bool, 
 		}
 		count, err := result.RowsAffected()
 		if err != nil || count != 1 {
-			writeChatError(w, http.StatusUnauthorized, "Sign in again and confirm your current Agent password.")
+			writeChatError(w, http.StatusUnauthorized, "Sign in to continue.")
 			return
 		}
 		if err := tx.Commit(); err != nil {

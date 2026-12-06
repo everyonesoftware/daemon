@@ -107,7 +107,7 @@ func TestResearchUsageConcurrentCheckDoesNotEraseSearch(t *testing.T) {
 	block := false
 	a, s, h, c, _ := settingsHarness(t, func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		shouldBlock := block && r.URL.Query().Get("q") == "Agent connection test"
+		shouldBlock := block && r.URL.Query().Get("q") == "Daemon connection test"
 		mu.Unlock()
 		if shouldBlock {
 			close(entered)

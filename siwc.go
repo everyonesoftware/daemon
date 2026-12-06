@@ -300,12 +300,16 @@ func (s *fileCredentialStore) DeleteProfile(id string) error {
 	return s.writeStateLocked(state)
 }
 
+// Keep the on-disk policy independent of how a filesystem reports modes.
+// Windows tests supply POSIX modes for their isolated synthetic fixtures only.
+var credentialStorageMode = func(_ string, info os.FileInfo) os.FileMode { return info.Mode() }
+
 func (s *fileCredentialStore) loadStateLocked() (credentialProfileState, error) {
 	var state credentialProfileState
 	statePath := filepath.Join(s.dir, "siwc-profiles.json")
 	info, err := os.Stat(statePath)
 	if err == nil {
-		if info.Mode().Perm()&0077 != 0 {
+		if credentialStorageMode(statePath, info).Perm()&0077 != 0 {
 			return credentialProfileState{}, errors.New("profile file permissions are too broad")
 		}
 		data, readErr := os.ReadFile(statePath)
@@ -332,7 +336,7 @@ func (s *fileCredentialStore) loadStateLocked() (credentialProfileState, error) 
 	if legacyErr != nil {
 		return credentialProfileState{}, errors.New("legacy credential file could not be inspected")
 	}
-	if legacyInfo.Mode().Perm()&0077 != 0 {
+	if credentialStorageMode(legacyPath, legacyInfo).Perm()&0077 != 0 {
 		return credentialProfileState{}, errors.New("credential file permissions are too broad")
 	}
 	data, err := os.ReadFile(legacyPath)
@@ -726,7 +730,7 @@ func (s *siwcService) startHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isLoopbackHost(r.Host) || requestIsCrossSite(r) {
-		writeChatError(w, http.StatusForbidden, "Start ChatGPT sign-in from a browser on the Agent host.")
+		writeChatError(w, http.StatusForbidden, "Start ChatGPT sign-in from a browser on the Daemon host.")
 		return
 	}
 	if !validSIWCRedirectURI(s.config.redirectURI) {
@@ -1216,7 +1220,7 @@ func (s *siwcService) callbackHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isLoopbackHost(r.Host) {
-		http.Error(w, "Sign-in callbacks are accepted only on the local Agent host.", http.StatusForbidden)
+		http.Error(w, "Sign-in callbacks are accepted only on the local Daemon host.", http.StatusForbidden)
 		return
 	}
 	state := r.URL.Query().Get("state")
@@ -1228,11 +1232,11 @@ func (s *siwcService) callbackHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	if !validState {
-		http.Error(w, "This sign-in request is invalid or has expired. Start again from Agent.", http.StatusBadRequest)
+		http.Error(w, "This sign-in request is invalid or has expired. Start again from Daemon.", http.StatusBadRequest)
 		return
 	}
 	if r.URL.Query().Get("error") != "" {
-		http.Error(w, "ChatGPT sign-in was not completed. Return to Agent and try again.", http.StatusBadRequest)
+		http.Error(w, "ChatGPT sign-in was not completed. Return to Daemon and try again.", http.StatusBadRequest)
 		return
 	}
 	code := r.URL.Query().Get("code")
@@ -1249,7 +1253,7 @@ func (s *siwcService) callbackHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		clientID = callbackClientID
 	} else if callbackClientID != "" && callbackClientID != pending.clientID {
-		http.Error(w, "ChatGPT returned a different application registration. Start again from Agent.", http.StatusBadRequest)
+		http.Error(w, "ChatGPT returned a different application registration. Start again from Daemon.", http.StatusBadRequest)
 		return
 	}
 	if pending.newRegistration {
@@ -1271,7 +1275,7 @@ func (s *siwcService) callbackHandler(w http.ResponseWriter, r *http.Request) {
 	identity, err := s.verifier.Verify(r.Context(), tokens.IDToken, clientID, pending.nonce)
 	if err != nil {
 		log.Print("ChatGPT sign-in failed kind=id_token_verification")
-		http.Error(w, "ChatGPT sign-in could not be verified. Return to Agent and try again.", http.StatusBadGateway)
+		http.Error(w, "ChatGPT sign-in could not be verified. Return to Daemon and try again.", http.StatusBadGateway)
 		return
 	}
 	if pending.expectedSubject != "" && identity.subject != pending.expectedSubject {
@@ -1323,14 +1327,14 @@ func (s *siwcService) callbackHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
-	connectionNotice := "ChatGPT sign-in completed, but plan usage is not enabled for this account. Return to Agent and choose Continue with ChatGPT to review the permission."
+	connectionNotice := "ChatGPT sign-in completed, but plan usage is not enabled for this account. Return to Daemon and choose Continue with ChatGPT to review the permission."
 	if hasPlanUsageScope(scopes) {
 		connectionNotice = "Daemon is authorized to use the ChatGPT plan for this household."
 	}
 	if pending.newRegistration && pending.previousActiveID != "" {
-		connectionNotice = "The ChatGPT account was added. The active household account was not changed; choose the new account from the account selector on the Agent host to use it."
+		connectionNotice = "The ChatGPT account was added. The active household account was not changed; choose the new account from the account selector on the Daemon host to use it."
 	}
-	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ChatGPT connected</title><body><main><h1>ChatGPT connected</h1><p>%s</p><p>%s</p><p><a href=\"/\">Return to Agent</a></p></main></body></html>", html.EscapeString(connectionNotice), html.EscapeString(identity.email))
+	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ChatGPT connected</title><body><main><h1>ChatGPT connected</h1><p>%s</p><p>%s</p><p><a href=\"/\">Return to Daemon</a></p></main></body></html>", html.EscapeString(connectionNotice), html.EscapeString(identity.email))
 }
 
 func (s *siwcService) exchangeCode(ctx context.Context, code, clientID, verifier string) (siwcTokenResponse, error) {

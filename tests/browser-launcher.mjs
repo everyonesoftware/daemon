@@ -57,6 +57,12 @@ export async function waitForTestBrowser(child, profile, { timeoutMs = 20000 } =
       try {
         const portText = await readFile(join(profile, 'DevToolsActivePort'), 'utf8');
         if (/^\d+\r?\n\/devtools\/browser\//.test(portText)) {
+          const endpoint = /^(\d{1,5})\r?\n(\/devtools\/browser\/[\da-f-]+)\s*$/i.exec(portText);
+          if (endpoint && Number(endpoint[1]) > 0 && Number(endpoint[1]) <= 65535 &&
+              child.spawnargs.includes('--remote-debugging-port=0') &&
+              child.spawnargs.some(arg => arg.startsWith('--user-data-dir=') && resolve(arg.slice('--user-data-dir='.length)) === resolve(profile))) {
+            state.closeURL = `ws://127.0.0.1:${endpoint[1]}${endpoint[2]}`;
+          }
           record(child, 'DevTools readiness confirmed\n');
           return portText;
         }
@@ -73,11 +79,42 @@ export async function waitForTestBrowser(child, profile, { timeoutMs = 20000 } =
   }
 }
 
-export async function stopTestBrowser(child, { timeoutMs = 3000 } = {}) {
+export async function stopTestBrowser(child, { timeoutMs = 3000, gracefulTimeoutMs = 8000 } = {}) {
   if (!child || !child.pid || exited(child)) return;
+  const state = states.get(child);
+  if (state?.closeURL) {
+    // Close the isolated browser, not just its page. Let Chromium tear down
+    // its sandboxed subprocesses and release profile handles before deleting it.
+    const socket = new WebSocket(state.closeURL);
+    let failed = false;
+    let requested = false;
+    socket.addEventListener('error', () => {
+      // The connection can reset as Chrome shuts down, before Node reports exit.
+      if (!requested) {
+        failed = true;
+        record(child, 'DevTools shutdown connection failed\n');
+      }
+    }, { once: true });
+    socket.addEventListener('open', () => {
+      if (!exited(child)) {
+        socket.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+        requested = true;
+        record(child, 'Requested DevTools browser shutdown\n');
+      }
+    }, { once: true });
+    try {
+      const deadline = Date.now() + gracefulTimeoutMs;
+      while (!exited(child) && !failed && Date.now() < deadline) await pause(25);
+    } finally {
+      socket.close();
+    }
+    if (exited(child)) return;
+    record(child, 'Graceful DevTools shutdown did not finish; falling back to process termination\n');
+  }
   for (const signal of ['SIGTERM', 'SIGKILL']) {
     if (exited(child)) return;
-    child.kill(signal);
+    const sent = child.kill(signal);
+    if (state) record(child, `${signal} requested: ${sent}${sent ? '' : ` (${state.error?.code || 'process unavailable'})`}\n`);
     const deadline = Date.now() + timeoutMs;
     while (!exited(child) && Date.now() < deadline) await pause(25);
     if (exited(child)) return;

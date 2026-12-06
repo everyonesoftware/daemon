@@ -88,7 +88,7 @@ func TestResearchSettingsRuntimeStoredKeyTraceAndInvalidation(t *testing.T) {
 		if r.Header.Get("X-Subscription-Token") != settingsTestKey {
 			t.Error("runtime token not stored literal")
 		}
-		if r.URL.Query().Get("q") != "Agent connection test" {
+		if r.URL.Query().Get("q") != "Daemon connection test" {
 			searches.Add(1)
 		}
 		w.Header().Set("Content-Type", "application/json")

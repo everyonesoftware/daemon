@@ -38,7 +38,7 @@ func (s *researchSettingsService) historyHandler(w http.ResponseWriter, r *http.
 // This is an account-local cap ledger, not a Brave billing/quota observation.
 // A read transaction keeps the baseline, bucket counts and current total coherent.
 func (a *accountStore) researchHistory(userID, rangeID string, now time.Time) (usageHistory, error) {
-	h := usageHistory{Provider: "brave", Scope: "Brave Search · Agent cap", ObservedAt: now.Unix(), WindowID: rangeID,
+	h := usageHistory{Provider: "brave", Scope: "Brave Search · Daemon cap", ObservedAt: now.Unix(), WindowID: rangeID,
 		Windows: []usageHistoryWindow{{ID: "24h", Label: "24 hours"}, {ID: "week", Label: "Week"}, {ID: "period", Label: "Entire period"}}, Points: []usageHistoryPoint{}}
 	tx, err := a.db.BeginTx(context.Background(), nil)
 	if err != nil {
@@ -65,7 +65,7 @@ func (a *accountStore) researchHistory(userID, rangeID string, now time.Time) (u
 		h.TrackingStartedAt = tracked.Unix()
 	}
 	if !b.Enabled {
-		h.Warning = "Enable an Agent cap to chart remaining searches."
+		h.Warning = "Enable a Daemon cap to chart remaining searches."
 		return h, tx.Commit()
 	}
 	if b.TrackingStartedAt == "" {
@@ -73,9 +73,9 @@ func (a *accountStore) researchHistory(userID, rangeID string, now time.Time) (u
 		return h, tx.Commit()
 	}
 	if b.Maximum < 1 {
-		return h, errors.New("invalid Agent cap")
+		return h, errors.New("invalid Daemon cap")
 	}
-	h.Scope = fmt.Sprintf("Brave Search · Agent %s cap", b.Period)
+	h.Scope = fmt.Sprintf("Brave Search · Daemon %s cap", b.Period)
 	selected, err := historyRangeStart(rangeID, now, h.PeriodStart)
 	if err != nil {
 		return h, err

@@ -24,7 +24,7 @@ android {
  packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 val validateRelease by tasks.registering { doLast {
- check(keys.all { !it.isNullOrEmpty() }) { "Dedicated AGENT release signing required" }
+ check(keys.all { !it.isNullOrEmpty() }) { "Dedicated Daemon release signing required" }
  check(file(keys[0]!!).isFile) { "Missing keystore" }
  check(gitText("rev-parse", "--is-shallow-repository") == "false")
  check(gitText("status", "--porcelain").isEmpty()) { "Publish only committed clean trees" }

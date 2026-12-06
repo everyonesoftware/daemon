@@ -85,7 +85,7 @@ func TestResearchSettingsLifecyclePersistenceAndIsolation(t *testing.T) {
 	var calls atomic.Int32
 	a, _, h, c, path := settingsHarness(t, func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		if r.Header.Get("X-Subscription-Token") != settingsTestKey || r.URL.Query().Get("q") != "Agent connection test" {
+		if r.Header.Get("X-Subscription-Token") != settingsTestKey || r.URL.Query().Get("q") != "Daemon connection test" {
 			t.Error("wrong verification request")
 		}
 		w.Header().Set("Content-Type", "application/json")

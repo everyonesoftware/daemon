@@ -121,7 +121,7 @@ const server = createServer(async (req, res) => {
     const payload = text ? JSON.parse(text) : {};
     if (req.method !== 'POST') { json(405, { error: 'Use POST.' }); return; }
     call.payload = { keys: Object.keys(payload), expected_active_profile_id: payload.expected_active_profile_id };
-    if ('password' in payload) { json(400, { error: 'Authorization must not submit an Agent password.' }); return; }
+    if ('password' in payload) { json(400, { error: 'Authorization must not submit a Daemon password.' }); return; }
     await new Promise(resolve => setTimeout(resolve, authorizationDelay));
     if (authorizationFailure) { json(503, { error: 'Test authorization start unavailable.' }); return; }
     let target = providerProfiles.find(p => p.id === (url.searchParams.get('profile_id') || activeProfile));
@@ -139,7 +139,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/auth/profiles/active') {
     let text = ''; for await (const chunk of req) text += chunk;
     const payload = JSON.parse(text);
-    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Agent password is incorrect.' }); return; }
+    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Daemon password is incorrect.' }); return; }
     if (profileFailure) { json(500, { error: 'Test profile change failed.' }); return; }
     activeProfile = payload.profile_id;
     json(200, {}); return;
@@ -148,7 +148,7 @@ const server = createServer(async (req, res) => {
     let text = ''; for await (const chunk of req) text += chunk;
     const payload = text ? JSON.parse(text) : {};
     call.payload = { profile_id: payload.profile_id };
-    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Agent password is incorrect.' }); return; }
+    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Daemon password is incorrect.' }); return; }
     if (call.payload.profile_id !== activeProfile) { json(409, { error: 'Active account changed.' }); return; }
     if (!disconnectFailure) { const selected = providerProfiles.find(p => p.id === activeProfile); if (selected) Object.assign(selected, { connected: false, oauth_selected: false, plan_usage_enabled: false }); }
     json(disconnectFailure ? 500 : 200, disconnectFailure ? { error: 'Test disconnect failure.' } : { remote_revocation_confirmed: remoteRevoked }); return;
@@ -172,7 +172,7 @@ const server = createServer(async (req, res) => {
     if (action === 'refresh' && usageRefreshFailure) { Object.assign(record,{error:'Fixture usage refresh failed.',snapshot:{...record.snapshot,stale:true}}); usageRecords.set(id,record); json(200,record); return; }
     if (action === 'refresh') delete record.error;
     if (action === 'disconnect') {
-      if (payload.password !== 'synthetic-test-only') { json(401,{error:'Agent password is incorrect.'}); return; }
+      if (payload.password !== 'synthetic-test-only') { json(401,{error:'Daemon password is incorrect.'}); return; }
       Object.assign(record,{state:'disconnected',connection_id:'',error:'Removed here; remote revocation is not guaranteed.'}); delete record.snapshot; delete record.identity;
     }
     usageRecords.set(id,record); json(200,record); return;

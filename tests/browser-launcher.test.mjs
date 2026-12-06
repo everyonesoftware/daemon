@@ -51,6 +51,18 @@ test('successful startup reads DevTools readiness and stops the real child', asy
   assert.ok(child.exitCode !== null || child.signalCode !== null);
 });
 
+test('a ready Chromium exits cleanly before its isolated profile is removed', { skip: !process.env.UI_BROWSER }, async t => {
+  const profile = await fixture(t);
+  const child = spawnTestBrowser(process.env.UI_BROWSER, ['--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank']);
+  try {
+    await waitForTestBrowser(child, profile);
+  } finally {
+    await stopTestBrowser(child);
+  }
+  assert.equal(child.signalCode, null, 'a ready browser should not need an OS signal');
+  assert.equal(child.exitCode, 0);
+});
+
 async function lockReadinessFile(file) {
   const quoted = file.replaceAll("'", "''");
   const locker = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference='Stop'; $f=[System.IO.File]::Open('" + quoted + "',[System.IO.FileMode]::Open,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None); try { [Console]::WriteLine('LOCKED'); Start-Sleep -Milliseconds 700 } finally { $f.Dispose() }"], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });

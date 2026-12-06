@@ -37,7 +37,7 @@ func TestResearchSettingsBrowser(t *testing.T) {
 			return
 		}
 		lastSuffix.Store(key[len(key)-4:])
-		if r.URL.Query().Get("q") == "Agent connection test" {
+		if r.URL.Query().Get("q") == "Daemon connection test" {
 			verifications.Add(1)
 		}
 		w.Header().Set("Content-Type", "application/json")

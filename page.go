@@ -8,7 +8,7 @@ const homePage = `<!doctype html>
   <meta name="color-scheme" content="dark">
   <meta name="app-version" content="{{APP_VERSION}}">
   <meta name="theme-color" content="#24201f">
-  <link rel="icon" type="image/svg+xml" href="/icons/agent.svg">
+  <link rel="icon" type="image/svg+xml" href="/icons/daemon-fox.svg">
   <link rel="stylesheet" href="/daemon-themes.css">
   <script src="/daemon-appearance.js"></script>
   <title>Daemon</title>
@@ -26,7 +26,7 @@ const homePage = `<!doctype html>
     button:disabled { opacity: .5; cursor: wait; }
     a { color: var(--accent); }
     .brand { display: flex; align-items: center; gap: 9px; color: var(--text); font-size: 15px; font-weight: 600; letter-spacing: -.4px; }
-    .mark { display: block; width: 26px; height: 26px; flex-shrink: 0; background: var(--brand-icon, url('/icons/agent.svg')) center / contain no-repeat; }
+    .mark { display: block; width: 26px; height: 26px; flex-shrink: 0; background: var(--brand-icon, url('/icons/daemon-fox.svg')) center / contain no-repeat; }
     .app { position: relative; display: grid; grid-template-columns: clamp(180px, var(--sidebar-width, 232px), min(480px, 45vw)) minmax(0, 1fr); width: 100%; height: 100vh; height: 100dvh; margin: 0; border: 0; background: var(--background); }
     .sidebar { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 18px; min-height: 0; padding: 16px 14px 12px; border-right: 1px solid var(--line); background: var(--surface); container-type: inline-size; }
     .sidebar-resize { position: absolute; top: 0; right: -4px; bottom: 0; width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
@@ -251,7 +251,7 @@ const homePage = `<!doctype html>
     .message.user .sender { justify-content: flex-end; margin-bottom: 7px; }
     .message.user .message-text { padding: 12px 17px; color: var(--text); background: var(--selection); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; }
     .message.assistant .sender { color: var(--text); font-weight: 600; }
-    .message.assistant .sender::before { content: ''; display: block; width: 21px; height: 21px; flex: none; background: var(--brand-icon, url('/icons/agent.svg')) center / contain no-repeat; }
+    .message.assistant .sender::before { content: ''; display: block; width: 21px; height: 21px; flex: none; background: var(--brand-icon, url('/icons/daemon-fox.svg')) center / contain no-repeat; }
     .message-text { font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
     .message.assistant .message-text { white-space: normal; }
     .message-text p { margin: 0 0 15px; white-space: pre-wrap; }
@@ -650,7 +650,7 @@ const homePage = `<!doctype html>
               </div>
               <p id="reset-error" role="alert" hidden></p>
               <details id="reset-history"><summary>Reset history <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m4 6 4 4 4-4"/></svg></summary>
-                <p id="reset-history-note">Agent-recorded reset events</p><ol id="reset-events" aria-label="Agent-recorded reset events, newest first"></ol>
+                <p id="reset-history-note">Daemon-recorded reset events</p><ol id="reset-events" aria-label="Daemon-recorded reset events, newest first"></ol>
               </details>
             </section>
           </section>
@@ -660,7 +660,7 @@ const homePage = `<!doctype html>
         <section class="settings-card" id="research-settings-card" aria-labelledby="research-settings-title">
           <div class="connection-heading"><h2 id="research-settings-title">Web research</h2><span class="connection-badge off" id="research-settings-badge" role="status">Not loaded</span></div>
           <p>Search public web sources with your own Brave Search key. Public-page retrieval and your ChatGPT connection work independently.</p>
-          <p class="connection-detail">Provider: Brave Search · Saved for your Agent account only</p>
+          <p class="connection-detail">Provider: Brave Search · Saved for your Daemon account only</p>
           <div id="research-key-saved" class="research-saved" hidden><strong id="research-key-suffix"></strong><p id="research-key-checked" class="connection-detail"></p><div class="research-settings-actions"><button class="reset" id="research-key-replace" type="button">Replace key</button><button class="reset" id="research-key-check" type="button">Test connection</button><button class="reset danger" id="research-key-remove" type="button">Remove key</button></div></div>
           <form id="research-key-form" hidden autocomplete="off">
             <label for="research-api-key">Brave Search API key</label>
@@ -673,7 +673,7 @@ const homePage = `<!doctype html>
             <div class="research-usage-heading"><h3 id="research-usage-title">Brave Search usage</h3><button id="usage-history-open-brave" class="reset usage-history-trigger" type="button" aria-haspopup="dialog" aria-controls="usage-history-dialog">View usage history</button></div>
             <p id="research-budget-interval"></p>
             <div class="research-usage-number"><strong id="research-budget-used"></strong><span id="research-budget-denominator"></span></div>
-            <div id="research-budget-progress" class="research-usage-track" role="progressbar" aria-label="Successful requests used toward Agent cap" aria-valuemin="0" hidden><div class="research-usage-fill"></div></div>
+            <div id="research-budget-progress" class="research-usage-track" role="progressbar" aria-label="Successful requests used toward Daemon cap" aria-valuemin="0" hidden><div class="research-usage-fill"></div></div>
             <div class="research-usage-stats"><span id="research-budget-remaining"></span><span id="research-budget-percent"></span></div>
             <p id="research-budget-reserved" hidden></p><p id="research-budget-notice" role="status" hidden></p>
             <p id="research-budget-reset"></p><p id="research-budget-tracking"></p>
@@ -687,22 +687,22 @@ const homePage = `<!doctype html>
               <p>Calendar boundaries use the saved timezone. Changing the period selects recorded usage for that interval; it does not clear your history.</p>
               <div class="research-settings-actions"><button id="research-budget-save" class="reset" type="submit" disabled>Save cap</button><p id="research-budget-feedback" role="status" aria-live="polite"></p></div>
             </form>
-            <details class="connection-help"><summary>What counts toward Agent usage?</summary><p>Successful Brave Search requests made by your Agent account, including successful connection tests and retries, count toward usage. In-flight requests and uncertain outcomes reserve capacity against the cap and are shown separately, not as successful requests.</p><p>Tracking stays on with the cap off and survives key replacement or removal. Other apps and history before tracking began are not included. This is not Brave billing. Opening Settings sends no search query. Public-page retrieval is unaffected, and every research task still needs your permission.</p></details>
+            <details class="connection-help"><summary>What counts toward Daemon usage?</summary><p>Successful Brave Search requests made by your Daemon account, including successful connection tests and retries, count toward usage. In-flight requests and uncertain outcomes reserve capacity against the cap and are shown separately, not as successful requests.</p><p>Tracking stays on with the cap off and survives key replacement or removal. Other apps and history before tracking began are not included. This is not Brave billing. Opening Settings sends no search query. Public-page retrieval is unaffected, and every research task still needs your permission.</p></details>
             <details class="connection-help" id="research-budget-provider" hidden><summary>Brave-reported quota snapshot</summary>
             <div id="research-usage-windows"></div>
             <p id="research-usage-observed"></p>
             <p>Not live. Other apps using this key may have used more since this snapshot. This is not a billing balance.</p>
             <div class="research-usage-footer"><span>Updates after searches.<br>No background test queries.</span><a id="research-usage-dashboard" class="reset" href="https://api-dashboard.search.brave.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Brave dashboard ↗</a></div>
-            <p>This snapshot reflects Brave’s reported quota across apps, not only Agent. Limit windows and reset times come from Brave. Check your Brave dashboard for current availability, plan and billing details.</p>
+            <p>This snapshot reflects Brave’s reported quota across apps, not only Daemon. Limit windows and reset times come from Brave. Check your Brave dashboard for current availability, plan and billing details.</p>
             </details>
           </section>
           <p id="research-key-consent" class="connection-detail">Saving a key does not grant permission to search. Manage search permissions below.</p>
-          <details class="connection-help"><summary>About your search key</summary><p>Get a Search API key from your Brave Search account. Agent stores it on this server for your user; it is never sent in model messages. Only its suffix is shown after saving.</p><p>Updating or removing your key stops your active research permissions; other users are unaffected.</p></details>
+          <details class="connection-help"><summary>About your search key</summary><p>Get a Search API key from your Brave Search account. Daemon stores it on this server for your user; it is never sent in model messages. Only its suffix is shown after saving.</p><p>Updating or removing your key stops your active research permissions; other users are unaffected.</p></details>
         </section>
-        <dialog id="research-key-remove-dialog" class="connection-dialog" aria-labelledby="research-key-remove-title"><h2 id="research-key-remove-title">Remove your Brave Search key?</h2><p>This removes the key from your Agent account and stops your active research permissions. It does not revoke the key at Brave. Public-page retrieval and your ChatGPT connection are unaffected.</p><div class="dialog-actions"><button id="research-key-keep" class="reset" type="button">Keep key</button><button id="research-key-remove-confirm" class="reset danger" type="button">Remove Brave key</button></div></dialog>
+        <dialog id="research-key-remove-dialog" class="connection-dialog" aria-labelledby="research-key-remove-title"><h2 id="research-key-remove-title">Remove your Brave Search key?</h2><p>This removes the key from your Daemon account and stops your active research permissions. It does not revoke the key at Brave. Public-page retrieval and your ChatGPT connection are unaffected.</p><div class="dialog-actions"><button id="research-key-keep" class="reset" type="button">Keep key</button><button id="research-key-remove-confirm" class="reset danger" type="button">Remove Brave key</button></div></dialog>
         <section class="settings-card" id="permissions-card" aria-labelledby="permissions-title">
           <h2 id="permissions-title" tabindex="-1">Permissions</h2>
-          <p>Manage permission to send queries to Brave Search. These grants do not allow Agent to open web pages or use other tools.</p>
+          <p>Manage permission to send queries to Brave Search. These grants do not allow Daemon to open web pages or use other tools.</p>
           <p id="permissions-status" class="connection-detail" role="status"></p>
           <ul id="permissions-list" aria-label="Saved search permissions"></ul>
           <p id="permissions-error" class="menu-error" role="alert"></p>
@@ -710,7 +710,7 @@ const homePage = `<!doctype html>
         </section>
         <section class="settings-card" id="memory-card" aria-labelledby="memory-title">
           <h2 id="memory-title">Memory</h2>
-          <p>Local storage: saved facts are stored on this Agent server for your account. When enabled, they are included in the model’s chat context. Brave Search receives only the query covered by your permission, not the full chat or memory. Only an explicit save or /remember command writes memory; the model cannot save facts autonomously.</p>
+          <p>Local storage: saved facts are stored on this Daemon server for your account. When enabled, they are included in the model’s chat context. Brave Search receives only the query covered by your permission, not the full chat or memory. Only an explicit save or /remember command writes memory; the model cannot save facts autonomously.</p>
           <p>Deleting or disabling memory affects future requests only: old chats and traces retain earlier context copies. No retroactive recall of old conversations.</p>
           <label class="memory-toggle" for="memory-enabled"><input id="memory-enabled" type="checkbox" disabled> Include saved memory in new chats</label>
           <p id="memory-status" class="connection-detail" role="status" aria-live="polite">Not loaded</p>
@@ -729,9 +729,9 @@ const homePage = `<!doctype html>
         </section>
         <section class="settings-card" aria-labelledby="password-title">
           <button class="security-toggle" id="security-toggle" type="button" aria-expanded="false" aria-controls="password-form"><h2 id="password-title">Reset password</h2><span id="security-chevron" aria-hidden="true">＋</span></button>
-          <p class="security-copy">Change your Agent password, not your ChatGPT password.</p>
+          <p class="security-copy">Change your Daemon password, not your ChatGPT password.</p>
           <form id="password-form" hidden>
-            <p class="connection-detail">Your other Agent sessions will be signed out.</p>
+            <p class="connection-detail">Your other Daemon sessions will be signed out.</p>
             <label for="current-password">Current password</label>
             <input id="current-password" name="current_password" type="password" autocomplete="current-password" maxlength="72" required>
             <label for="new-password">New password</label>
@@ -745,7 +745,7 @@ const homePage = `<!doctype html>
         </section>
         <section class="settings-card" aria-labelledby="signout-title">
           <h2 id="signout-title">Sign out</h2>
-          <p>Sign out of Agent on this browser. Your saved conversations will still be here when you return.</p>
+          <p>Sign out of Daemon on this browser. Your saved conversations will still be here when you return.</p>
           <button class="reset" id="logout-button" type="button">Sign out</button>
           <p id="logout-error" class="menu-error" role="alert" hidden></p>
         </section>
@@ -820,7 +820,7 @@ const homePage = `<!doctype html>
           <p id="run-copy-model-status" class="run-panel-copy-status visually-hidden" role="status"></p><dl id="run-model-values"></dl><div class="run-block" id="run-error" hidden></div><details id="run-request"><summary>Sanitized request</summary><pre></pre></details><details id="run-response"><summary>Sanitized response</summary><pre></pre></details>
         </section>
       </div>
-      <footer class="run-footer">Private to your Agent account. Traces contain chat text; retained for up to 7 days, latest 50 runs. Older chats may have no trace.</footer>
+      <footer class="run-footer">Private to your Daemon account. Traces contain chat text; retained for up to 7 days, latest 50 runs. Older chats may have no trace.</footer>
     </aside>
     </div>
     </div>
@@ -841,7 +841,7 @@ const homePage = `<!doctype html>
     <h2 id="disconnect-title">Disconnect ChatGPT?</h2>
     <p id="disconnect-account"></p>
     <p id="disconnect-description">Your saved conversations and subscription are kept.</p>
-    <label for="connection-password">Agent password</label>
+    <label for="connection-password">Daemon password</label>
     <input id="connection-password" name="password" type="password" autocomplete="current-password" maxlength="72" required aria-describedby="connection-confirm-error">
     <p id="connection-confirm-error" class="menu-error" role="alert" hidden></p>
     <div class="dialog-actions"><button class="reset" id="cancel-disconnect" type="button" autofocus>Cancel</button><button class="reset danger" id="confirm-disconnect" type="submit">Disconnect account</button></div>
@@ -861,7 +861,7 @@ const homePage = `<!doctype html>
     <p id="usage-history-message" role="status"></p>
     <div id="usage-history-chart-wrap"><div id="usage-history-plot"></div><div id="usage-history-tooltip" role="status" hidden><span id="usage-history-tip-text"></span><button id="usage-history-unpin" type="button" aria-label="Unpin selected point" hidden>×</button></div></div>
     <p id="usage-history-instructions" class="visually-hidden">Hover to inspect. Click or tap to pin. Drag to explore. Use arrow keys, Home and End to select points; Enter or Space to pin; Escape to clear selection.</p>
-    <div class="history-bottom"><div class="history-forecast"><p id="usage-history-basis"></p><details id="usage-history-details"><summary id="usage-history-details-toggle" aria-label="Forecast details">i</summary><div class="history-details-body"><p id="usage-history-scope" hidden></p><label id="usage-history-window-label" hidden>Allowance window <select id="usage-history-window"></select></label><p id="usage-history-rate"></p><p id="usage-history-hourly-rate"></p><p id="usage-history-note">Estimates only.</p><p class="history-assumptions">The forecast combines consumption measured separately within covered portions of the past 24 hours, including observed idle time. Resets do not erase earlier comparable history; replenishment is not consumption. Missing intervals are excluded, never counted as idle time. Short or partial history may be unrepresentative. Daily budget divides remaining allowance by days until reset; % / day refers to the total allowance, not the remaining balance. Current session estimates activity from allowance decreases separated by 30 minutes without an observed decrease; gaps and resets split sessions. They are not individual chats, and usage outside Agent can contribute. Smoothing changes only the drawing, not the readings or forecast.</p></div></details></div><div class="history-legend"><span><i></i>Recorded</span><span><i class="projected"></i>Recent average</span></div></div>
+    <div class="history-bottom"><div class="history-forecast"><p id="usage-history-basis"></p><details id="usage-history-details"><summary id="usage-history-details-toggle" aria-label="Forecast details">i</summary><div class="history-details-body"><p id="usage-history-scope" hidden></p><label id="usage-history-window-label" hidden>Allowance window <select id="usage-history-window"></select></label><p id="usage-history-rate"></p><p id="usage-history-hourly-rate"></p><p id="usage-history-note">Estimates only.</p><p class="history-assumptions">The forecast combines consumption measured separately within covered portions of the past 24 hours, including observed idle time. Resets do not erase earlier comparable history; replenishment is not consumption. Missing intervals are excluded, never counted as idle time. Short or partial history may be unrepresentative. Daily budget divides remaining allowance by days until reset; % / day refers to the total allowance, not the remaining balance. Current session estimates activity from allowance decreases separated by 30 minutes without an observed decrease; gaps and resets split sessions. They are not individual chats, and usage outside Daemon can contribute. Smoothing changes only the drawing, not the readings or forecast.</p></div></details></div><div class="history-legend"><span><i></i>Recorded</span><span><i class="projected"></i>Recent average</span></div></div>
     <div id="usage-history-selection" class="visually-hidden" aria-live="polite"></div>
   </dialog>
   <script>
@@ -1493,14 +1493,14 @@ const homePage = `<!doctype html>
         historyEl('rate').textContent = forecast ? historyPercent(forecast.consumed)+'% consumed, including observed idle time across '+historyDuration(forecast.seconds)+' of covered history. Pace: '+historyPercent(forecast.rate*86400)+'% / day.'+(forecast.depletedSeconds?' Allowance was depleted for '+historyCoverage(forecast.depletedSeconds)+'; consumption excludes demand blocked by the limit.':'') : model.forecastReason;
         historyEl('hourly-rate').textContent = model.forecastHourly ? model.forecastHourly.rate === 0 ? 'Last hour: no usage recorded.' : 'Last hour: ' + historyPercent(model.forecastHourly.rate*3600) + '% used. If that pace continues: ' + (model.forecastHourly.end.at === data.reset_at ? 'resets before running out.' : 'about ' + historyDuration(model.forecastHourly.end.at-now) + ' left.') : 'Last hour: ' + model.hourlyReason;
         const earlier = data.tracking_started_at > model.start || (!model.ledger && model.segments[0]?.[0]?.at > model.start);
-        historyEl('note').textContent = (data.provider === 'brave' ? 'Agent cap · ' : '') + 'Recorded line is a time-smoothed trend (15-minute minimum window); inspection shows exact readings. ' + (model.ledger ? '' : 'Dotted connectors bridge gaps of an hour or more; shorter gaps are connected solidly. Connectors are not additional readings or forecast evidence. ') + 'Threshold markers use raw readings. ' + (earlier ? 'Earlier history unavailable · ' : '') + 'Estimates only.';
+        historyEl('note').textContent = (data.provider === 'brave' ? 'Daemon cap · ' : '') + 'Recorded line is a time-smoothed trend (15-minute minimum window); inspection shows exact readings. ' + (model.ledger ? '' : 'Dotted connectors bridge gaps of an hour or more; shorter gaps are connected solidly. Connectors are not additional readings or forecast evidence. ') + 'Threshold markers use raw readings. ' + (earlier ? 'Earlier history unavailable · ' : '') + 'Estimates only.';
         const currentSession=model.sessions.find(s=>s.current);
         if(currentSession){const duration=currentSession.end_at-currentSession.start_at, pace=currentSession.used_percent/duration;historyEl('hourly-rate').textContent+='\nCurrent session · estimated: '+historyPercent(currentSession.used_percent)+'% used over '+historyDuration(duration)+'. If sustained continuously: '+historyDuration(data.remaining_percent/pace)+' until depletion, or reset if sooner. This is not the daily forecast.';}
         if(data.sessions_truncated)historyEl('note').textContent+=' Session coverage is bounded; earlier sessions or session beginnings may be incomplete.';
         const plot = historyEl('plot');
         if (!model.segments.length || (data.provider === 'brave' && !current)) {
           plot.innerHTML = ''; historyView = null; historyClearSelection();
-          if (!historyEl('message').textContent) historyEl('message').textContent = data.provider === 'brave' && !current ? 'Agent cap is disabled. Search tracking continues, but remaining allowance has no percentage until a cap is enabled.' : 'No recorded history for this window yet. Missing data does not mean no allowance remains.';
+          if (!historyEl('message').textContent) historyEl('message').textContent = data.provider === 'brave' && !current ? 'Daemon cap is disabled. Search tracking continues, but remaining allowance has no percentage until a cap is enabled.' : 'No recorded history for this window yet. Missing data does not mean no allowance remains.';
           return;
         }
         // Crop unused margins while retaining the original data-axis geometry.
@@ -1627,7 +1627,7 @@ const homePage = `<!doctype html>
       async function usageHistoryOpen(provider,origin) {
         usageHistoryClose(false); historyProvider=provider; historyProfile=activeProfileID; historyOrigin=origin; historyWindow='';
         historyEl('range').value='24h'; historyEl('title').textContent=provider==='chatgpt'?'ChatGPT usage':'Brave Search usage';
-        historyEl('scope').textContent=provider==='chatgpt'?'Codex-reported allowance':'Brave Search · Agent cap, not provider billing';
+        historyEl('scope').textContent=provider==='chatgpt'?'Codex-reported allowance':'Brave Search · Daemon cap, not provider billing';
         historyEl('window-label').hidden=true; historyEl('value').textContent='Unavailable'; historyEl('reset').textContent=''; historyEl('plot').innerHTML='';
         historyEl('message').textContent='Loading recorded history…';
         for (const id of ['estimate','basis','budget','average','comparison','rate','hourly-rate']) historyEl(id).textContent='';
@@ -1937,8 +1937,8 @@ const homePage = `<!doctype html>
           tag.setAttribute('aria-hidden','true');
           details.append(title, resetTime(event.at)); row.append(details,tag); eventList.append(row);
         }
-        resetEl('reset-history-note').textContent = !Array.isArray(evidence?.history) || evidence.history_unavailable ? 'Agent-recorded reset history is unavailable.' :
-          events.length ? 'Agent-recorded reset events' : 'No reset events recorded by Agent yet.';
+        resetEl('reset-history-note').textContent = !Array.isArray(evidence?.history) || evidence.history_unavailable ? 'Daemon-recorded reset history is unavailable.' :
+          events.length ? 'Daemon-recorded reset events' : 'No reset events recorded by Daemon yet.';
 
         const current = currentResetTarget();
         resetLauncher.disabled = usageBusy || Boolean(resetOperation) || !current;
@@ -1965,7 +1965,7 @@ const homePage = `<!doctype html>
         }
         const remaining = target.count - 1;
         warning.append(' You’ll have ' + remaining + (remaining === 1 ? ' reset' : ' resets') + ' left. This can’t be undone.');
-        if (target.pendingAttempt) warning.append(' Agent couldn’t confirm the previous attempt. Confirm to retry that same attempt.');
+        if (target.pendingAttempt) warning.append(' Daemon couldn’t confirm the previous attempt. Confirm to retry that same attempt.');
         resetDialog.showModal();
         resetEl('cancel-reset').focus();
       });
@@ -1981,7 +1981,7 @@ const homePage = `<!doctype html>
         // Only a fresh server read can identify the durable pending reservation.
         let attempt;
         try { attempt = target.pendingAttempt ?? crypto.randomUUID(); }
-        catch (_) { closeResetConfirmation(); resetFeedback('Using a reset requires a secure connection to Agent.'); return; }
+        catch (_) { closeResetConfirmation(); resetFeedback('Using a reset requires a secure connection to Daemon.'); return; }
         const epoch = usageEpoch;
         resetOperation = true;
         renderUsage();
@@ -1995,16 +1995,16 @@ const homePage = `<!doctype html>
               confirmed_count:target.count,confirmed_expires_at:target.expiration}), signal:controller.signal});
           const result = await response.json();
           if (!response.ok) {
-            throw new Error(typeof result.error === 'string' ? result.error : 'Agent couldn’t confirm the reset.');
+            throw new Error(typeof result.error === 'string' ? result.error : 'Daemon couldn’t confirm the reset.');
           }
           if (!['reset','alreadyRedeemed','nothingToReset','noCredit'].includes(result.outcome) ||
-              result.status?.profile_id !== target.profile || result.status?.connection_id !== target.connection) throw new Error('Agent couldn’t verify the reset result.');
+              result.status?.profile_id !== target.profile || result.status?.connection_id !== target.connection) throw new Error('Daemon couldn’t verify the reset result.');
           status = result.status;
           if (result.outcome === 'nothingToReset') message = 'ChatGPT reported there was no allowance to reset.';
           if (result.outcome === 'noCredit') message = 'ChatGPT reported that this reset is no longer available.';
         } catch (error) {
           message = error.name === 'AbortError' || error instanceof TypeError || error instanceof SyntaxError ?
-            'Agent couldn’t confirm the reset. Check the refreshed balance before trying again.' : error.message;
+            'Daemon couldn’t confirm the reset. Check the refreshed balance before trying again.' : error.message;
         } finally {
           clearTimeout(timeout);
           resetOperation = null;
@@ -2135,9 +2135,9 @@ const homePage = `<!doctype html>
           field.disabled = searchBusy;
         }
         searchEl('research-budget-save').disabled = searchBusy || !searchBudgetDirty();
-        searchEl('research-budget-feedback').textContent = searchBusy ? 'Saving / refreshing…' : searchBudgetMessage || (searchBudgetDirty() ? 'Unsaved changes' : budget.enabled ? 'Cap enabled' : 'No Agent cap');
+        searchEl('research-budget-feedback').textContent = searchBusy ? 'Saving / refreshing…' : searchBudgetMessage || (searchBudgetDirty() ? 'Unsaved changes' : budget.enabled ? 'Cap enabled' : 'No Daemon cap');
         searchEl('research-budget-used').textContent = budget.used.toLocaleString();
-        searchEl('research-budget-denominator').textContent = budget.enabled ? 'of ' + budget.maximum.toLocaleString() + ' successful requests used' : 'successful requests used · No Agent cap';
+        searchEl('research-budget-denominator').textContent = budget.enabled ? 'of ' + budget.maximum.toLocaleString() + ' successful requests used' : 'successful requests used · No Daemon cap';
         const ratio = budget.used / budget.maximum, capacity = budget.used + budget.reserved;
         const progress = searchEl('research-budget-progress');
         progress.hidden = !budget.enabled;
@@ -2315,7 +2315,7 @@ const homePage = `<!doctype html>
           } else if (response.status === 422 || result.code === 'invalid_key' || response.status === 429 || response.status === 503) {
             if (!result.settings) throw new Error('Mutation outcome was not acknowledged');
             acceptSearchSettings(result.settings);
-            message = result.code === 'budget_exhausted' ? 'Your Agent search cap is reached, including reserved requests. Wait for reset, raise the cap, or turn it off and save below. Your key is unchanged; public-page retrieval is unaffected.' : result.code === 'invalid_key' || response.status === 422 ? 'Brave rejected this key. Check it and try again. Your previously saved key has not been replaced.' : response.status === 429 ? 'Brave rate limit reached. Wait before trying again. Your saved key has not been replaced.' : 'Brave is unavailable. Try again later. Your saved key has not been replaced.';
+            message = result.code === 'budget_exhausted' ? 'Your Daemon search cap is reached, including reserved requests. Wait for reset, raise the cap, or turn it off and save below. Your key is unchanged; public-page retrieval is unaffected.' : result.code === 'invalid_key' || response.status === 422 ? 'Brave rejected this key. Check it and try again. Your previously saved key has not been replaced.' : response.status === 429 ? 'Brave rate limit reached. Wait before trying again. Your saved key has not been replaced.' : 'Brave is unavailable. Try again later. Your saved key has not been replaced.';
           } else throw new Error('Ambiguous mutation');
         } catch (_) {
           // Aborting a fetch does not roll back a committed server mutation. Never replay it.
@@ -2350,7 +2350,7 @@ const homePage = `<!doctype html>
         searchBudgetMessage = '';
         // Only update save feedback while typing; do not overwrite focused form controls.
         searchEl('research-budget-save').disabled = !searchBudgetDirty();
-        searchEl('research-budget-feedback').textContent = searchBudgetDirty() ? 'Unsaved changes' : searchData.budget.enabled ? 'Cap enabled' : 'No Agent cap';
+        searchEl('research-budget-feedback').textContent = searchBudgetDirty() ? 'Unsaved changes' : searchData.budget.enabled ? 'Cap enabled' : 'No Daemon cap';
       });
       try {
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -2804,7 +2804,7 @@ const homePage = `<!doctype html>
           const response = await fetch('/api/memories/export', {cache:'no-store',signal:controller.signal});
           if (!response.ok) throw new Error('export');
           const blob = await response.blob(); if (epoch !== memoryEpoch) return;
-          const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'agent-memories.json';
+          const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'daemon-memories.json';
           document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
           memoryEl('status').textContent = 'Memory export downloaded.';
         } catch (_) { if (epoch === memoryEpoch) memoryEl('error').textContent = 'Memory export failed. Try again.'; }
@@ -3638,7 +3638,7 @@ const homePage = `<!doctype html>
             ? 'Active account: ' + (selectedProfile?.label || 'ChatGPT account') + '.'
             : (connected
               ? 'Review ChatGPT permissions to enable plan access.'
-              : 'Connect your ChatGPT account to Agent with Codex.'));
+              : 'Connect your ChatGPT account to Daemon with Codex.'));
         if (pendingProfile && connectionAvailable) connectionStatus.textContent = 'Select an incomplete account to finish sign-in.';
         connectButton.hidden = ready || !connectionAvailable;
         connectButton.textContent = pendingProfile ? 'Resume sign-in ↗' : connected ? 'Review ChatGPT permissions ↗' : oauthSelected ? 'Reconnect with ChatGPT ↗' : 'Continue with ChatGPT ↗';
@@ -3697,7 +3697,7 @@ const homePage = `<!doctype html>
         document.getElementById('disconnect-account').textContent = change.label;
         document.getElementById('disconnect-description').textContent = change.action === 'disconnect'
           ? 'Signs this account out of Codex for conversations and allowance. Your saved conversations and subscription are kept.'
-          : 'Confirm with your Agent password, not your ChatGPT password.';
+          : 'Confirm with your Daemon password, not your ChatGPT password.';
         const confirm = document.getElementById('confirm-disconnect');
         confirm.textContent = change.button;
         confirm.className = change.action === 'disconnect' ? 'reset danger' : 'send';
@@ -3783,7 +3783,7 @@ const homePage = `<!doctype html>
       disconnectButton.addEventListener('click', function () {
         if (connectionBusy || connectionRefresh || deviceLogin || !selectedProfile) return;
         confirmConnectionChange({ action: 'disconnect', profileID: selectedProfile.id, title: 'Disconnect ChatGPT?',
-          label: 'Disconnect ' + (selectedProfile.label || 'ChatGPT account') + (selectedProfile.email ? ' · ' + selectedProfile.email : '') + ' from Agent?',
+          label: 'Disconnect ' + (selectedProfile.label || 'ChatGPT account') + (selectedProfile.email ? ' · ' + selectedProfile.email : '') + ' from Daemon?',
           button: 'Disconnect account', trigger: disconnectButton });
       });
       document.getElementById('cancel-disconnect').addEventListener('click', function () { if (!connectionSubmitting) disconnectDialog.close(); });
@@ -3985,7 +3985,7 @@ const homePage = `<!doctype html>
           if (activeResearch === state && !state.finished && !state.controlPromise && state.pending === pending) showPendingSearch(state, null);
         } catch (error) {
           if (activeResearch === state && !state.finished && !state.controlPromise && state.pending === pending) {
-            researchFeedback.textContent = error.message + ' Agent will check the current request. You can cancel the response.';
+            researchFeedback.textContent = error.message + ' Daemon will check the current request. You can cancel the response.';
             if (runPanel.hidden) researchCancel.focus();
           }
         } finally {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -165,13 +164,7 @@ func TestUsageSessionSurvivesServiceRestartAndUsesPrivateHome(t *testing.T) {
 	if v.State != "connected" || home == "" || !strings.HasPrefix(home, filepath.Join(f.accounts.dataDir, "account-data", f.user.ID, "usage", f.id)) {
 		t.Fatalf("private persisted usage connection not restored: %+v home=%q", v, home)
 	}
-	info, err := os.Stat(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm()&0077 != 0 {
-		t.Fatal("usage credentials directory is not private")
-	}
+	assertStorageMode(t, home, 0700)
 }
 func TestUsagePendingCancelHasLoginAndConnectionPreconditions(t *testing.T) {
 	f, _, _ := newUsageFixture(t)

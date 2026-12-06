@@ -146,7 +146,7 @@ const server = createServer(async (req, res) => {
     const payload = text ? JSON.parse(text) : {};
     if (req.method !== 'POST') { json(405, { error: 'Use POST.' }); return; }
     call.payload = { keys: Object.keys(payload), expected_active_profile_id: payload.expected_active_profile_id };
-    if ('password' in payload) { json(400, { error: 'Authorization must not submit an Agent password.' }); return; }
+    if ('password' in payload) { json(400, { error: 'Authorization must not submit a Daemon password.' }); return; }
     await new Promise(resolve => setTimeout(resolve, authorizationDelay));
     if (authorizationFailure) { json(503, { error: 'Test authorization start unavailable.' }); return; }
     let target = providerProfiles.find(p => p.id === (url.searchParams.get('profile_id') || activeProfile));
@@ -167,7 +167,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/auth/profiles/active') {
     let text = ''; for await (const chunk of req) text += chunk;
     const payload = JSON.parse(text);
-    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Agent password is incorrect.' }); return; }
+    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Daemon password is incorrect.' }); return; }
     if (profileFailure) { json(500, { error: 'Test profile change failed.' }); return; }
     activeProfile = payload.profile_id;
     json(200, {}); return;
@@ -176,7 +176,7 @@ const server = createServer(async (req, res) => {
     let text = ''; for await (const chunk of req) text += chunk;
     const payload = text ? JSON.parse(text) : {};
     call.payload = { profile_id: payload.profile_id };
-    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Agent password is incorrect.' }); return; }
+    if (payload.password !== 'synthetic-test-only') { json(401, { error: 'Daemon password is incorrect.' }); return; }
     if (call.payload.profile_id !== activeProfile) { json(409, { error: 'Active account changed.' }); return; }
     if (!disconnectFailure) { const selected = providerProfiles.find(p => p.id === activeProfile); if (selected) Object.assign(selected, { connected: false, oauth_selected: false, plan_usage_enabled: false }); usageRecords.delete(activeProfile); }
     json(disconnectFailure ? 500 : 200, disconnectFailure ? { error: 'Test disconnect failure.' } : { remote_revocation_confirmed: remoteRevoked }); return;
@@ -781,6 +781,7 @@ try {
   await click('#settings-button');
   ok(await visible('#settings-panel') && await visible('#settings-title') && !(await visible('#messages')) && !(await visible('#chat-form')), 'The named Settings screen replaces the main conversation panel');
   ok(await js("location.hash==='#settings'"), 'Opening Settings updates the browser URL');
+  ok(await js("document.querySelector('#settings-panel .security-copy').textContent === 'Change your Daemon password, not your ChatGPT password.' && document.querySelector('#research-budget-progress').getAttribute('aria-label') === 'Successful requests used toward Daemon cap'"), 'Settings and Brave Search accessible labels use Daemon branding');
   assert.deepEqual(await js("[...document.querySelectorAll('#daemon-themes label span')].map(node => node.textContent)"), ['Red fox', 'Pine marten', 'Arctic hare', 'Snow leopard', 'Mottled cat', 'Barn owl']);
   const appearance = await js("Promise.all([...document.querySelectorAll('#daemon-themes img')].map(async image => { await image.decode(); return image.naturalWidth; }))");
   assert.ok(appearance.length === 6 && appearance.every(width => width > 0), 'Every theme icon decodes in Chromium');
@@ -1024,7 +1025,7 @@ try {
   await changeAccount('p1'); await expectEventually("document.querySelector('#account-select').value==='p1' && !document.querySelector('#check-chatgpt').disabled", 'Restore first profile failed');
   const beforePasswordSwitch = calls.filter(call => call.path === '/api/auth/profiles/active').length;
   await js("document.querySelector('#account-select').value='p2';document.querySelector('#account-select').dispatchEvent(new Event('change'))");
-  ok(await js("document.querySelector('#disconnect-dialog').open && document.querySelector('#connection-password').type==='password'"), 'Switching a connection asks for the Agent password');
+  ok(await js("document.querySelector('#disconnect-dialog').open && document.querySelector('#connection-password').type==='password' && document.querySelector('label[for=connection-password]').textContent==='Daemon password'"), 'Switching a connection asks for the Daemon password');
   ok(calls.filter(call => call.path === '/api/auth/profiles/active').length === beforePasswordSwitch, 'Opening password confirmation does not change the account');
   await click('#cancel-disconnect');
   await expectEventually("!document.querySelector('#disconnect-dialog').open && !document.querySelector('#account-select').disabled", 'Canceled connection change did not unlock');

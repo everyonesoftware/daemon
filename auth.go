@@ -118,7 +118,7 @@ func (s *accountStore) scopedSIWCHandler(base *siwcService, handler func(*siwcSe
 func (s *accountStore) scopedOAuthCallbackHandler(base *siwcService, handler func(*siwcService, http.ResponseWriter, *http.Request)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopbackHost(r.Host) {
-			http.Error(w, "Sign-in callbacks are accepted only on the local Agent host.", http.StatusForbidden)
+			http.Error(w, "Sign-in callbacks are accepted only on the local Daemon host.", http.StatusForbidden)
 			return
 		}
 		s.middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

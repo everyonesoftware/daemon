@@ -20,7 +20,7 @@ A private, self-hosted chatbot for a small household, formerly Agent. Each perso
 
 Red fox is the default look. **Settings → Appearance** (**Themes** on Android) also offers Pine marten, Arctic hare, Snow leopard, Mottled cat, and Barn owl. The app stores the choice on the device or browser, separate from account data.
 
-**Moving from Agent:** Daemon is a new native installation (`com.everyonesoftware.daemon` on Android; `DaemonWindows` on Windows). Install it from the new release and sign in again. The old updater cannot install it in place, and the new app does not read the old app’s local credentials or theme preferences. Your account and conversations stay on the server. After verifying the new app works, you can uninstall Agent and replace its old shortcuts.
+**Moving from Agent:** Daemon is a new native installation (`com.everyonesoftware.daemon` on Android; `DaemonWindows` on Windows). Install Daemon using the download for your platform above, then sign in again. The old updater cannot install it in place, and the new app does not read the old app’s local credentials or theme preferences. Your account and conversations stay on the server. After verifying the new app works, you can uninstall Agent and replace its old shortcuts.
 
 The server image moves to `ghcr.io/everyonesoftware/daemon`. Keep the existing project name and `/data` volume. With the old Compose file, stop the `everyoneagent` service before switching to the new file; then start `daemon`. Do not delete or recreate the data volume. If your deployment uses a custom volume or proxy target, preserve the data mount and point the proxy at the new service name. The server still opens the existing SQLite database and accepts existing session cookies.
 
@@ -28,7 +28,7 @@ The server image moves to `ghcr.io/everyonesoftware/daemon`. Keep the existing p
 
 Requirements: Docker Desktop with Compose.
 
-Copy the sample environment file, then start the latest published image:
+Copy the sample environment file, then start the Daemon Compose service:
 
 ```powershell
 Copy-Item .env.example .env
@@ -36,17 +36,17 @@ Copy-Item .env.example .env
 docker compose up -d
 ```
 
-ChatGPT features use the bundled Codex runtime and your eligible ChatGPT subscription, rather than Agent making direct Responses API requests. After signing in to Agent, select **Continue with ChatGPT**, open the verification page, and enter the device code. Approval can happen in a browser on the same device or another machine; no localhost callback or browser on the Agent server is needed. Live provider approval and model eligibility are not established by fixture tests.
+ChatGPT features use the bundled Codex runtime and your eligible ChatGPT subscription, rather than making direct Responses API requests. After signing in to Daemon, select **Continue with ChatGPT**, open the verification page, and enter the device code. Approval can happen in a browser on the same device or another machine; no localhost callback or browser on the Daemon server is needed. Live provider approval and model eligibility are not established by fixture tests.
 
-One Codex connection powers conversations, model selection, memory suggestions, public-web research, and allowance/history collection. Each Agent user manages their own saved ChatGPT profiles; accounts, credentials, and conversations are not shared with other Agent users. Existing Codex usage connections are reused for the corresponding saved profile. A profile that only has the removed Responses authorization needs device-code sign-in; saved conversations and recorded history are retained. Legacy Responses tokens are not imported into Codex.
+One Codex connection powers conversations, model selection, memory suggestions, public-web research, and allowance/history collection. Each Daemon user manages their own saved ChatGPT profiles; accounts, credentials, and conversations are not shared with other Daemon users. Existing Codex usage connections are reused for the corresponding saved profile. A profile that only has the removed Responses authorization needs device-code sign-in; saved conversations and recorded history are retained. Legacy Responses tokens are not imported into Codex.
 
-Remote browsers (for example through Tailscale Serve) can start and finish device sign-in as well as read status, choose a model, switch saved profiles, and disconnect. **Switching the active ChatGPT account and disconnecting still require a fresh confirmation of the currently signed-in user's Agent password.** Missing or incorrect passwords are rejected, and attempts are limited per Agent user across sessions. Initial linking, adding, and reconnecting need no extra password after Agent sign-in. Mutation requests remain same-origin and authenticated; device sign-in does not make Agent publicly accessible.
+Remote browsers (for example through Tailscale Serve) can start and finish device sign-in as well as read status, choose a model, switch saved profiles, and disconnect. **Switching the active ChatGPT account and disconnecting still require a fresh confirmation of the currently signed-in user's Daemon password.** Missing or incorrect passwords are rejected, and attempts are limited per Daemon user across sessions. Initial linking, adding, and reconnecting need no extra password after Daemon sign-in. Mutation requests remain same-origin and authenticated; device sign-in does not make Daemon publicly accessible.
 
-Create an Agent account using a username and password of at least 12 characters. Passwords are hashed with bcrypt; browser sessions use random tokens whose hashes are stored in SQLite. Sign-in is required for chat, model discovery, account management, and conversation history. Per-user data lives under `/data/account-data/`, and conversations are stored in `/data/everyoneagent.sqlite`. Codex credentials stay server-side and are never returned to the browser. New files request owner-only permissions; existing host directory permissions are left unchanged. Data is not encrypted at rest, so protect storage and backups. Disconnecting signs out the selected Codex connection for both conversations and allowance; local logout is not a guarantee of remote revocation. Use the provider's account controls for remote revocation.
+Create a Daemon account using a username and password of at least 12 characters. Passwords are hashed with bcrypt; browser sessions use random tokens whose hashes are stored in SQLite. Sign-in is required for chat, model discovery, account management, and conversation history. Per-user data lives under `/data/account-data/`, and conversations are stored in `/data/everyoneagent.sqlite`. Codex credentials stay server-side and are never returned to the browser. New files request owner-only permissions; existing host directory permissions are left unchanged. Data is not encrypted at rest, so protect storage and backups. Disconnecting signs out the selected Codex connection for both conversations and allowance; local logout is not a guarantee of remote revocation. Use the provider's account controls for remote revocation.
 
 An OpenAI-compatible API key or local model remains available as a fallback. `LLM_BASE_URL` defaults to the OpenAI API base URL, `LLM_MODEL` selects the fallback model, and `LLM_API_KEY` is sent as a bearer key when set. For a local model, set `LLM_BASE_URL` to that provider's OpenAI-compatible API base and leave `LLM_API_KEY` blank if it does not require one. API-key requests use separate API billing. The application sends chat requests through the server; the key is not sent to the browser. `.env` is excluded from Git and the Docker build context.
 
-To pin a specific commit-count container release, set `APP_VERSION` before starting Compose; for example, `$env:APP_VERSION = "3"`. The unified GitHub Actions workflow retains all Go and hosted-browser gates on every push to `main` and version tag. Each platform is built only if its inputs changed since its last verified publication (or a manual force selects it). Containers keep the numeric full-history commit count in `ghcr.io/everyonesoftware/agent:<commit-count>`, `/version`, and OCI labels, plus `latest`, branch/tag, and short-SHA tags when built. Native packages use `0.1.<commit-count>` and share one stable `v0.1.N` release titled `Daemon 0.1.N`; unchanged platforms keep their original versions and URLs.
+To pin a specific published container version, set `APP_VERSION` to its numeric tag before starting Compose. The unified GitHub Actions workflow retains all Go and hosted-browser gates on every push to `main` and version tag. Build selection compares each platform's inputs with its last verified Daemon publication; a missing baseline or manual force also selects a build. Containers keep the numeric full-history commit count in `ghcr.io/everyonesoftware/daemon:<commit-count>`, `/version`, and OCI labels, plus `latest`, branch/tag, and short-SHA tags when built. Native packages use `0.1.<commit-count>` and share one stable `v0.1.N` release titled `Daemon 0.1.N`; unchanged platforms keep their original versions and URLs.
 
 Open http://127.0.0.1:8080. The container is published only on the host loopback interface. To reach it from other devices, configure Tailscale Serve on the host to proxy to `http://127.0.0.1:8080`; do not change the Compose binding to `0.0.0.0` or forward the port from your router. Device-code authentication needs no callback port or `SIWC_REDIRECT_URI` setting.
 
@@ -127,11 +127,11 @@ section. Each popup shows only that provider, with **24 hours**, **1 week**, and
 Milestone dots support hover, drag, tap-to-pin, and keyboard inspection.
 
 ChatGPT allowance observations are collected about once per minute while the
-Agent server is running, even with Settings closed, and retained for 90 days.
+Daemon server is running, even with Settings closed, and retained for 90 days.
 Collection uses the same Codex connection as conversations and resumes after server restart;
 earlier unrecorded history and collection gaps are not reconstructed. Brave
 remaining-search history is reconstructed from the account's successful-request
-ledger and requires an enabled Agent cap; it is not Brave's billing balance.
+ledger and requires an enabled Daemon cap; it is not Brave's billing balance.
 History reads never issue Brave searches or model requests.
 
 Visible Settings and popups refresh allowance/history about once per minute.
@@ -161,8 +161,8 @@ AGENT_HISTORY_BROWSER=1 go test -run '^TestUsageHistoryProductionBrowser$' -coun
 ## Public-web search permissions
 
 Send your message normally. When Brave Search is configured, the model may ask
-Agent to search if the question needs current public information or you ask it to
-search. If no grant applies, Agent pauses
+Daemon to search if the question needs current public information or you ask it to
+search. If no grant applies, Daemon pauses
 the response and shows the exact query before sending it to Brave Search. The
 split button defaults to **Allow once** for just that query. The arrow lets you
 select **Allow session** for this conversation or **Allow always** for all of
@@ -172,30 +172,30 @@ stops the response. Manage or revoke remembered grants in **Settings → Permiss
 The model receives the normal chat context, including enabled memory. Brave
 receives only the permitted search query, not the chat transcript or memory
 snapshot. Search results go to the selected model provider. Review the exact
-query before approving it, and only choose a standing grant if you want Agent
+query before approving it, and only choose a standing grant if you want Daemon
 to send future model-generated queries without asking every time. Search grants never
 authorize page retrieval, local files, signed-in browser access, memory writes,
 terminal execution, messaging, publishing, or any other tool.
 
 Web search uses the official Brave Search API after you configure your own key in
 **Settings → Web research**. Select **Verify & save key** to send one explicit
-`Agent connection test` query to Brave; this may count toward provider usage and
+`Daemon connection test` query to Brave; this may count toward provider usage and
 does not send your chat history. The key is saved only after verification succeeds.
 No environment variable or shared-key fallback is used for Brave Search, and no
 search subscription is created automatically. Without your own saved key,
 search is unavailable. Saving a key does not grant permission.
 
-Each Agent user has separate search settings. The browser receives only status,
+Each Daemon user has separate search settings. The browser receives only status,
 the key's final characters, revision metadata, verification timestamps, and
 allowlisted usage metadata—not
 the saved credential. Keys are excluded from model messages, conversation history,
 Run Inspector captures, URLs, and browser storage. They are stored server-side in
 the local SQLite database **without encryption at rest**, under the same storage
-protections as the rest of Agent's account data; protect the data directory and
+protections as the rest of Daemon's account data; protect the data directory and
 its backups. Connection status reflects the last explicit check, not continuous
 provider monitoring. Opening Settings does not send a search request.
 
-**Brave Search usage** tracks successful search requests made by your Agent
+**Brave Search usage** tracks successful search requests made by your Daemon
 account after tracking began, including initial key verification, connection
 tests and successful retries. It does not include other apps using the key or
 unavailable history, and it is not Brave's account-wide usage or billing balance.
@@ -206,16 +206,16 @@ Enable **Limit search requests** to set an optional maximum per calendar day or
 calendar month, with an explicit IANA timezone governing midnight resets. The
 progress bar fills toward requests used. Settings shows remaining capacity,
 the reset time, and warnings near or at the cap. Changing the cap, period or
-timezone does not delete history: Agent selects the requests recorded in the
+timezone does not delete history: Daemon selects the requests recorded in the
 selected calendar interval. Caps are disabled by default.
 
 Capacity is reserved atomically before each Brave request, so concurrent tasks
 and connection tests cannot bypass the cap. Successful HTTP responses consume
-usage even if Agent cannot parse the response body; definitive error responses
+usage even if Daemon cannot parse the response body; definitive error responses
 release the reservation. In-flight requests and requests with uncertain outcomes
 (for example, a connection failing after dispatch) remain reserved against the
 cap and are shown separately, not mislabeled as successful or billed requests.
-Reservations persist across restarts. At the cap, Agent stops new Brave searches
+Reservations persist across restarts. At the cap, Daemon stops new Brave searches
 until the next period or an explicit cap change; it does not silently switch
 providers. Existing evidence remains usable. Local
 storage failures fail closed rather than allowing untracked requests.
@@ -225,9 +225,9 @@ response-header snapshot for the current credential. It shows quota and burst
 windows separately, with observation and reset times in your browser's local
 timezone. A zero provider limit means **No request-count cap**, not free searches
 or unlimited credit. Missing or malformed headers mean unknown provider quota.
-After a snapshot reset time passes, Agent does not invent replenishment. Only
+After a snapshot reset time passes, Daemon does not invent replenishment. Only
 this credential-specific snapshot is cleared when a key is removed or replaced;
-the Agent request history is retained.
+the Daemon request history is retained.
 
 Opening Settings and saving a cap read or write local metadata only, never a
 background Brave query. Use **Brave dashboard** for current provider plan and
@@ -237,7 +237,7 @@ search permissions.
 Use **Replace key** to enter a new credential; a failed verification leaves the
 previous saved key unchanged. **Test connection** checks the saved key without
 returning it to the browser. **Remove** requires confirmation and removes the key
-only from your Agent account, not from Brave. Removing or successfully replacing
+only from your Daemon account, not from Brave. Removing or successfully replacing
 a key clears that user's search grants and stops active requests using the old
 configuration. Other users and ChatGPT connections are unaffected; already-sent
 requests cannot be recalled. Revision
@@ -260,7 +260,7 @@ AGENT_SETTINGS_BROWSER=1 go test -run '^TestResearchSettingsBrowser$' -count=1 -
 
 This browser check requires Node and Chromium. Its package-private upstream
 factory is a test seam, not a configurable proxy or permission to bypass public
-URL checks in a deployed Agent server.
+URL checks in a deployed Daemon server.
 
 Stop and grant revocation are enforced server-side. Cancellation cannot undo
 model or search requests already sent. Tool calls, elapsed time, network input,
@@ -286,8 +286,8 @@ and a local model HTTP fixture, with no real credentials, inference, or public-w
 requests:
 
 ```sh
-go build -o agent-research-test .
-node tests/research-browser.mjs ./agent-research-test
+go build -o daemon-research-test .
+node tests/research-browser.mjs ./daemon-research-test
 ```
 
 Passing fixture tests establishes protocol and consent behavior, not that a live
@@ -298,7 +298,7 @@ switching to a different account or billing path.
 ## Explicit account memory
 
 In **Settings → Memory**, add, review, edit, delete, or export saved facts in the
-**User** and **Project** categories. Both categories belong to your Agent account
+**User** and **Project** categories. Both categories belong to your Daemon account
 and apply to ordinary chats across conversations; Project is a label, not a
 separate project-access boundary. The **⋯** menu beside **You** offers
 **Suggest memories…** without leaving the conversation. Choosing it sends only
@@ -369,7 +369,7 @@ timezone and UTC offset, in both the OpenAI-compatible and ChatGPT Codex paths.
 The clock is read on every turn; the server timezone (`TZ`/Go `time.Local`) is not
 assumed to be the browser's timezone. Timezone data is embedded for minimal container
 images. The baseline explicitly distinguishes missing model knowledge from future
-events. When search is available, Agent describes the search-only tool and its
+events. When search is available, Daemon describes the search-only tool and its
 permission scope. Otherwise it instructs the model not to claim live verification.
 It is context,
 not a guarantee that the model will follow every instruction.
@@ -410,8 +410,8 @@ The isolated integration check exercises the production server, SQLite persisten
 and a real browser against a local model-provider stub, without live credentials:
 
 ```sh
-go build -o agent-inspector-test .
-node tests/run-inspector-browser.mjs ./agent-inspector-test
+go build -o daemon-inspector-test .
+node tests/run-inspector-browser.mjs ./daemon-inspector-test
 ```
 
 ## Unified ChatGPT connection (native Codex runtime)
@@ -424,12 +424,12 @@ The runtime remains distroless and runs as UID/GID `65532:65532` with the existi
 `/data` mount. An unavailable quota snapshot does not itself disable inference;
 an unavailable Codex runtime or expired sign-in does prevent ChatGPT requests.
 
-Agent starts `codex app-server --listen stdio:// -c
+Daemon starts `codex app-server --listen stdio:// -c
 cli_auth_credentials_store=\"file\"` as a child process, not an HTTP/WebSocket
 listener. `CODEX_USAGE_BINARY` optionally overrides the executable; otherwise
-Agent resolves `codex` from `PATH`. An override must be an already-installed
+Daemon resolves `codex` from `PATH`. An override must be an already-installed
 compatible native executable, not a command with shell arguments. The private,
-writable `CODEX_HOME` is scoped to the Agent user and selected ChatGPT profile
+writable `CODEX_HOME` is scoped to the Daemon user and selected ChatGPT profile
 under `/data/account-data/<AgentUserID>/usage/<profileID>/`; never share it
 between users/profiles or mount a personal laptop's Codex credentials there.
 Codex manages these credentials on the server. They are plaintext at
@@ -460,9 +460,9 @@ The stage also verifies and preserves that release's `LICENSE` and `NOTICE` unde
 `/usr/share/licenses/codex/`, together with a `BUILD-INFO` pin/target/hash record.
 Download tools stay in the build stage and its layer is reused until the pin or
 installer changes. Both musl executables were inspected as statically linked ELF
-binaries; no dynamic loader or shared-library runtime is added. Agent is not a
+binaries; no dynamic loader or shared-library runtime is added. Daemon is not a
 general Codex coding/terminal environment: ordinary chat must not acquire local
-tools, and research remains limited to Agent's consented, validated public-web
+tools, and research remains limited to Daemon's consented, validated public-web
 functions. The existing distroless image has no shell or general coding tools.
 
 Operators should update the pin and hashes together after reviewing the official
@@ -502,7 +502,7 @@ the default named volume without an extra permissions setting:
 
 ```yaml
 services:
-  everyoneagent:
+  daemon:
     environment:
       SIWC_DATA_DIR: /data
     volumes:
@@ -533,13 +533,15 @@ data deletion is required to use a bind mount with the same existing data.
 
 ## Interface and development checks
 
-The interface is branded **Agent**, with the **Classic ring** icon: a charcoal
-circle inside a sage rounded square. Web, Android, and Windows share this
-artwork. Run `node scripts/generate-branding.mjs` to regenerate the SVG, PNGs,
-and Windows ICO, or add `--check` to verify the generated artwork is current.
-Existing database, session cookie, model preference, and Compose
-identifiers retain their original `everyoneagent` names for compatibility; no data
-migration is needed for those identifiers. ChatGPT sign-in is managed by Codex;
+The **Red fox** palette and fox-head icon are the default on web, Android, and
+Windows. All six appearances share a palette and artwork catalog in
+`scripts/branding/`. Run `node scripts/generate-branding.mjs` to regenerate the
+platform assets, or add `--check` to verify that they are current.
+For server and browser compatibility, the database (`everyoneagent.sqlite`),
+session cookie (`everyoneagent_session`), browser model preference
+(`everyoneagent.model` and `everyoneagent.model.<userID>`), and Compose volume
+(`everyoneagent-data`) keep their names. The Compose service itself is `daemon`.
+ChatGPT sign-in is managed by Codex;
 saved profiles from the removed Responses integration can be reconnected without
 deleting their conversations or recorded allowance history.
 
@@ -547,7 +549,7 @@ The Focus interface uses a dark chat workspace with searchable conversation hist
 in the left sidebar, the current user at the bottom left, and model selection in
 the message composer. Open the user menu to manage connected ChatGPT accounts or
 sign out. On phones, the header menu opens session history over the conversation.
-The Quiet entry login keeps local Agent sign-in separate from connecting
+The Quiet entry login keeps local Daemon sign-in separate from connecting
 a ChatGPT account afterward.
 
 Settings uses `#settings` in the browser URL, including refresh and browser
@@ -581,4 +583,4 @@ These checks cover UI wiring and layout, not live ChatGPT authorization.
 
 ## Current status
 
-The app contains local account registration/login, owner-scoped saved conversations, per-user Codex-managed ChatGPT profiles, model discovery, and an OpenAI-compatible fallback. Agent no longer uses direct Responses API inference or loopback ChatGPT authorization. Live subscription sign-in and model eligibility require real provider approval and are not proven by fixture tests. Existing host-wide ChatGPT profile files are not automatically assigned to a new user; each user should connect their own account after signing in. Anyone who can reach the service can create an account, so expose it only to trusted household devices.
+The app contains local account registration/login, owner-scoped saved conversations, per-user Codex-managed ChatGPT profiles, model discovery, and an OpenAI-compatible fallback. Daemon no longer uses direct Responses API inference or loopback ChatGPT authorization. Live subscription sign-in and model eligibility require real provider approval and are not proven by fixture tests. Existing host-wide ChatGPT profile files are not automatically assigned to a new user; each user should connect their own account after signing in. Anyone who can reach the service can create an account, so expose it only to trusted household devices.

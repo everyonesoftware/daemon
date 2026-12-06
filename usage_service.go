@@ -240,7 +240,7 @@ func (s *usageService) openWorker(ctx context.Context, entry *usageSession) erro
 	}
 	binary, err := s.executable()
 	if err != nil {
-		return errors.New("The Codex runtime is unavailable. Check the Agent deployment.")
+		return errors.New("The Codex runtime is unavailable. Check the Daemon deployment.")
 	}
 	if err = checkUsageParents(s.accounts.dataDir, entry.dir); err != nil {
 		return errors.New("Usage credential storage is unavailable.")
@@ -610,7 +610,7 @@ func (s *usageService) confirmPassword(w http.ResponseWriter, r *http.Request, u
 		return false
 	}
 	if password == "" || len(password) > 72 {
-		writeChatError(w, 401, "Enter your current Agent password.")
+		writeChatError(w, 401, "Enter your current Daemon password.")
 		return false
 	}
 	select {
@@ -625,7 +625,7 @@ func (s *usageService) confirmPassword(w http.ResponseWriter, r *http.Request, u
 	valid := err == nil && bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 	<-connectionPasswordSlots
 	if !valid {
-		writeChatError(w, 401, "Invalid current Agent password.")
+		writeChatError(w, 401, "Invalid current Daemon password.")
 		return false
 	}
 	cookie, err := r.Cookie(authCookieName)
@@ -646,7 +646,7 @@ func (s *usageService) confirmPassword(w http.ResponseWriter, r *http.Request, u
 	}
 	count, err := result.RowsAffected()
 	if err != nil || count != 1 {
-		writeChatError(w, 401, "Sign in again and confirm your current Agent password.")
+		writeChatError(w, 401, "Sign in to continue.")
 		return false
 	}
 	if tx.Commit() != nil {

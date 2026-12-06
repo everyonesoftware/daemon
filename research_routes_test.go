@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -72,6 +73,8 @@ func TestResearchConcurrentGrantIsSingleUse(t *testing.T) {
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"fixture answer"}}]}`)
 	}))
 	defer upstream.Close()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
 	h, c, _ := researchHarness(t, &openAICompatibleProvider{baseURL: upstream.URL, model: "fixture", client: upstream.Client()}, &researchFixtureWeb{})
 	payload := `{"messages":[{"role":"user","content":"Research"}]}`
 	id := researchApproved(t, h, c, payload)
@@ -83,7 +86,7 @@ func TestResearchConcurrentGrantIsSingleUse(t *testing.T) {
 		t.Fatal("provider not entered")
 	}
 	w := researchRequest(h, c, "POST", "/api/chat", researchWithTask(payload, id))
-	close(release)
+	unblock()
 	if w.Code != 403 {
 		t.Fatal("concurrent grant reuse", w.Code, w.Body.String())
 	}

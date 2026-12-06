@@ -108,7 +108,7 @@ func chatHandlerWithResearch(provider modelProvider, accounts *accountStore, res
 			return
 		}
 		if !remember && !provider.configured() {
-			writeChatError(w, http.StatusServiceUnavailable, "Connect ChatGPT from a browser on the Agent host, or configure LLM_MODEL and provider settings.")
+			writeChatError(w, http.StatusServiceUnavailable, "Connect ChatGPT from a browser on the Daemon host, or configure LLM_MODEL and provider settings.")
 			return
 		}
 		now := time.Now()

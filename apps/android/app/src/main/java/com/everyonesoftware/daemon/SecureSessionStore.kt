@@ -12,6 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Only the origin and session cookie are persisted. Never passwords/provider credentials. */
 class SecureSessionStore(context: Context) : SessionStore {
+ // Keep the preference name, key alias and authenticated data stable for existing sessions.
  private val prefs = context.getSharedPreferences("agent_session", Context.MODE_PRIVATE)
  private fun key(): SecretKey {
   val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

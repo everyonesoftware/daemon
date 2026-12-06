@@ -317,13 +317,7 @@ func TestCredentialStoreWritesOwnerOnlyTokenFile(t *testing.T) {
 		t.Fatalf("save credentials: %v", err)
 	}
 
-	info, err := os.Stat(filepath.Join(dir, "siwc-profiles.json"))
-	if err != nil {
-		t.Fatalf("stat credential file: %v", err)
-	}
-	if got := info.Mode().Perm(); got != 0600 {
-		t.Fatalf("credential file permissions = %04o, want 0600", got)
-	}
+	assertStorageMode(t, filepath.Join(dir, "siwc-profiles.json"), 0600)
 	data, err := os.ReadFile(filepath.Join(dir, "siwc-profiles.json"))
 	if err != nil {
 		t.Fatalf("read credential metadata: %v", err)
@@ -353,8 +347,9 @@ func TestCredentialStoreRefusesGroupOrWorldReadableTokens(t *testing.T) {
 	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatalf("make token file too permissive: %v", err)
 	}
-	if _, err := store.Load(); err == nil {
-		t.Fatal("credential store loaded a group/world-readable token file")
+	markBroadCredentialFixture(t, path)
+	if _, err := store.Load(); err == nil || err.Error() != "profile file permissions are too broad" {
+		t.Fatalf("expected profile file permission rejection, got %v", err)
 	}
 }
 
