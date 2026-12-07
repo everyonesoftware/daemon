@@ -32,18 +32,22 @@ func TestDefaultFoxArtwork(t *testing.T) {
 			t.Fatal(err)
 		}
 		size := img.Bounds().Dx()
-		// Check the fox face, the burgundy tile and its charcoal surround.
+		// Windows composites the cutout corners against the shell, not the app palette.
+		corner := [4]uint32{0x1b, 0x17, 0x18, 0xff}
+		if strings.HasPrefix(path, "apps/windows/") {
+			corner = [4]uint32{}
+		}
 		for _, pixel := range []struct {
 			x, y int
-			rgb  [3]uint32
+			rgba [4]uint32
 		}{
-			{size / 2, size / 2, [3]uint32{0xe8, 0x79, 0x56}},
-			{size / 2, size / 10, [3]uint32{0x51, 0x34, 0x39}},
-			{0, 0, [3]uint32{0x1b, 0x17, 0x18}},
+			{size / 2, size / 2, [4]uint32{0xe8, 0x79, 0x56, 0xff}},
+			{size / 2, size / 10, [4]uint32{0x51, 0x34, 0x39, 0xff}},
+			{0, 0, corner},
 		} {
-			r, g, b, _ := img.At(pixel.x, pixel.y).RGBA()
-			if got := [3]uint32{r >> 8, g >> 8, b >> 8}; got != pixel.rgb {
-				t.Errorf("%s pixel (%d,%d) = %v, want %v", path, pixel.x, pixel.y, got, pixel.rgb)
+			r, g, b, a := img.At(pixel.x, pixel.y).RGBA()
+			if got := [4]uint32{r >> 8, g >> 8, b >> 8, a >> 8}; got != pixel.rgba {
+				t.Errorf("%s pixel (%d,%d) = %v, want %v", path, pixel.x, pixel.y, got, pixel.rgba)
 			}
 		}
 	}

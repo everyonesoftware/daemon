@@ -39,7 +39,7 @@ function rgbPng(image) {
  header.writeUInt32BE(size);
  header.writeUInt32BE(size, 4);
  header[8] = 8;
- header[9] = 2; // RGB8, matching the existing Windows ICO generator.
+ header[9] = 2; // Preserve the opaque legacy web and Android PNG.
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', header), chunk('IDAT', deflateSync(data, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 const check = process.argv.includes('--check');
@@ -84,7 +84,7 @@ try {
   const adaptive = artwork.replace('</title>', '</title><g transform="translate(21 21) scale(.672)">').replace('</svg>', '</g></svg>');
   const mono = adaptive.replace(/(?:fill|stroke)="#[0-9a-f]{6}"/g, paint => paint.replace(/#[0-9a-f]{6}/, '#ffffff'));
   const portable = render(svg).asPng();
-  const rgb = rgbPng(render(svg, { background: surface }));
+
   output(`pwa/icons/daemon-${id}.svg`, svg);
   output(android + `res/drawable-nodpi/${androidId}.png`, portable);
   output(android + `res/drawable-nodpi/${androidId}_foreground.png`, render(adaptive).asPng());
@@ -96,15 +96,16 @@ try {
   }
   output(windows + `Daemon/${id}.png`, portable);
   const scratchPng = join(temporary, `${id}.png`), scratchIco = join(temporary, `${id}.ico`);
-  writeFileSync(scratchPng, rgb);
+  writeFileSync(scratchPng, portable);
   execFileSync(process.execPath, [winGenerator, scratchIco, scratchPng]);
   const ico = readFileSync(scratchIco);
   output(windows + `Daemon/${id}.ico`, ico);
   if (id === catalog.default) {
+   const rgb = rgbPng(render(svg, { background: surface }));
    output('pwa/icons/agent.svg', svg);
    output('pwa/icons/icon-512.png', rgb);
    output(android + 'res/drawable-nodpi/agent_icon.png', rgb);
-   output(windows + 'Daemon.png', rgb);
+   output(windows + 'Daemon.png', portable);
    output(windows + 'Daemon.ico', ico);
    output(windows + `Daemon-${createHash('sha256').update(ico).digest('hex')}.ico`, ico);
   }
