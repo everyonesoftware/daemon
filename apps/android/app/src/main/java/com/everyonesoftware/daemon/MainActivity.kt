@@ -168,7 +168,8 @@ class MainActivity: ComponentActivity() {
  val conversations=remember(state.conversations,filter) {
   if(filter.isEmpty()) state.conversations else state.conversations.filter { it.drawerTitle().contains(filter,ignoreCase=true) }
  }
- ModalNavigationDrawer(drawerState=drawer,drawerContent={ ModalDrawerSheet(
+ // Open only from the Conversations button; preserve swipe and scrim dismissal when open.
+ ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=state.screen=="chat" && drawer.isOpen,drawerContent={ ModalDrawerSheet(
   drawerContainerColor=MaterialTheme.colorScheme.surface,
   modifier=Modifier.onPreviewKeyEvent { event ->
    if(event.key!=Key.Escape || !drawer.isOpen) false

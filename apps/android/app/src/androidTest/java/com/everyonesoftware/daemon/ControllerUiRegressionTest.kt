@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -155,8 +156,8 @@ class ControllerUiRegressionTest {
    compose.onNodeWithText("All conversations").assertIsDisplayed()
   }
  }
- @Test fun edgeToEdgeConversationMenuIsBelowStatusBarAndOpensWithTouch() {
-  Fixture(edgeToEdgeChat=true).use {
+ @Test fun edgeToEdgeConversationDrawerOpensWithMenuTapButNotBySwiping() {
+  Fixture(edgeToEdgeChat=true).use { fixture ->
    val menu=compose.onNodeWithContentDescription("Conversations")
    val statusBarBottom=compose.runOnIdle {
     checkNotNull(ViewCompat.getRootWindowInsets(compose.activity.window.decorView))
@@ -166,9 +167,24 @@ class ControllerUiRegressionTest {
    val menuTop=menu.fetchSemanticsNode().boundsInWindow.top
    assertTrue("Menu starts at $menuTop px, behind the status bar ending at $statusBarBottom px",menuTop>=statusBarBottom)
    val drawerAction=compose.onNodeWithContentDescription("Search conversations")
+   fun swipeTowardConversations() {
+    compose.onRoot().performTouchInput {
+     swipe(Offset(width * 0.05f, height * 0.45f), Offset(width * 0.85f, height * 0.45f))
+    }
+   }
+   drawerAction.assertIsNotDisplayed()
+   swipeTowardConversations()
    drawerAction.assertIsNotDisplayed()
    menu.performTouchInput { click() }
    drawerAction.assertIsDisplayed()
+   compose.onNode(hasText("Settings") and hasClickAction()).performClick()
+   compose.waitUntil(10000) { !fixture.controller.state.value.busy }
+   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("settings-chatgpt"))
+   compose.onNodeWithTag("settings-chatgpt").performClick()
+   compose.onNodeWithTag("settings-detail").assertIsDisplayed()
+   swipeTowardConversations()
+   drawerAction.assertIsNotDisplayed()
+   compose.onNodeWithTag("settings-detail").assertIsDisplayed()
   }
  }
  @OptIn(ExperimentalTestApi::class)
