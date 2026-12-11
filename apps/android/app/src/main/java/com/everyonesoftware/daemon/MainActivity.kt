@@ -363,7 +363,6 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
   HorizontalDivider()
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
    Text("Allowance",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-   Text("All times ET",style=MaterialTheme.typography.bodySmall)
    IconButton(onClick={ controller.refreshAllowance() },enabled=!state.busy && state.usage?.text("connection_id")?.isNotBlank()==true) { Icon(Icons.Default.Refresh,"Refresh allowance") }
   }
   val snapshot=state.usage?.obj("snapshot"); val windows=snapshot?.rows("windows").orEmpty()

@@ -824,13 +824,25 @@ try {
   approveDevice('p1'); authorizationAutoApprove=true;
   await expectEventually("document.querySelector('#usage-device').hidden && document.querySelector('#usage-windows [role=meter]')?.getAttribute('aria-valuenow')==='68' && document.querySelector('#connection-badge').textContent==='Connected'", 'Approval polling did not refresh connection, models and allowance');
   ok(!calls.some(c=>c.path==='/api/usage/connect'), 'Unified authentication never requires a second usage sign-in');
+  for (const [timezoneId, date, time, zone] of [
+    ['America/Los_Angeles', 'Mar 17', '10:46 AM', 'PDT'],
+    ['Asia/Tokyo', 'Mar 18', '2:46 AM', 'GMT+9'],
+  ]) {
+    await cdp('Emulation.setTimezoneOverride', {timezoneId});
+    await click('#usage-refresh');
+    await expectEventually("!document.querySelector('#usage-refresh').disabled", 'Allowance refresh did not complete');
+    const renewal = await js("(() => { const row = document.querySelector('#usage-windows .quota-reset'); return [row.textContent, row.title]; })()");
+    ok(renewal[0] === `Renews ${date}, ${time}` && renewal[1] === `Renews ${date}, 2030 at ${time} ${zone} · 180-minute window`, `Allowance renewal and tooltip use ${timezoneId}: ${JSON.stringify(renewal)}`);
+  }
+  await cdp('Emulation.setTimezoneOverride', {timezoneId:''});
+  ok(await js("!document.querySelector('#usage-panel').textContent.includes('All times ET')"), 'Allowance does not label local renewals as Eastern');
   ok(await js("document.querySelector('#usage-panel').closest('.settings-card').querySelector('#connection-title') && !document.querySelector('#usage-panel .connection-heading') && document.querySelector('#usage-updated').title.endsWith(' ET')"), 'Allowance is integrated with exact Eastern freshness available on demand');
   ok(await js("document.querySelector('#account-select-label').classList.contains('visually-hidden') && document.querySelector('#account-select').labels[0].textContent==='Active ChatGPT account' && document.querySelector('#usage-message').hidden && document.querySelector('#usage-badge').classList.contains('visually-hidden') && !document.querySelector('#usage-identity') && !document.querySelector('[aria-labelledby=connection-title]').innerText.includes('Powered by Codex')"), 'Compact connected card removes redundant copy while preserving the accessible account name');
   await js("document.querySelector('#settings-panel').scrollTop=0");
   await screenshot('agent-allowance-integrated-desktop');
   for (const [width,height] of [[1280,850],[390,640],[320,640]]) {
     await viewport(width,height);
-    ok(await js("Array.from(document.querySelectorAll('.quota-window')).every(row=>{const label=row.querySelector('.quota-label').getBoundingClientRect(),renewal=row.querySelector('.quota-reset');return (innerWidth<400 || Math.abs(label.top-renewal.getBoundingClientRect().top)<8) && row.querySelector('.quota-label strong').textContent==='68% remaining' && renewal.textContent.startsWith('Renews ') && renewal.title.includes(' ET');}) && document.querySelector('#usage-history-open-chatgpt').getBoundingClientRect().top>=document.querySelector('#usage-windows').getBoundingClientRect().bottom && document.querySelector('#usage-refresh').getBoundingClientRect().height>=44"), `Compact allowance rows, renewals and history fit ${width}px`);
+    ok(await js("Array.from(document.querySelectorAll('.quota-window')).every(row=>{const label=row.querySelector('.quota-label').getBoundingClientRect(),renewal=row.querySelector('.quota-reset');return (innerWidth<400 || Math.abs(label.top-renewal.getBoundingClientRect().top)<8) && row.querySelector('.quota-label strong').textContent==='68% remaining' && renewal.textContent.startsWith('Renews ') && renewal.title.endsWith(' · 180-minute window');}) && document.querySelector('#usage-history-open-chatgpt').getBoundingClientRect().top>=document.querySelector('#usage-windows').getBoundingClientRect().bottom && document.querySelector('#usage-refresh').getBoundingClientRect().height>=44"), `Compact allowance rows, renewals and history fit ${width}px`);
     ok(await js("document.querySelector('#disconnect-chatgpt').getBoundingClientRect().height>=44 && document.querySelector('#settings-panel').scrollWidth<=document.querySelector('#settings-panel').clientWidth && document.documentElement.scrollWidth<=innerWidth"), `Unified Disconnect and allowance fit ${width}px`);
     await js("document.querySelector('#usage-panel').scrollIntoView({block:'start'})");
     await screenshot('agent-allowance-connected-'+width);

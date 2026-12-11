@@ -636,7 +636,7 @@ const homePage = `<!doctype html>
           <p id="provider-feedback" role="status" aria-live="polite" hidden></p>
           <div class="device-panel" id="usage-device" hidden aria-live="polite"><strong>Connect ChatGPT with Codex</strong><p>Open the OpenAI verification page, sign in to the intended ChatGPT account and workspace, and enter this code. Return here after approval. This connects both conversations and allowance.</p><div class="device-code"><code id="usage-code"></code><button class="reset" id="usage-copy" type="button">Copy code</button></div><div class="usage-actions"><a id="usage-verification" target="_blank" rel="noopener noreferrer" hidden>Open verification page ↗</a><button class="reset" id="usage-cancel" type="button">Cancel</button></div><p id="usage-expiry"></p><p id="device-feedback" role="status"></p></div>
           <section class="usage-subsection" id="usage-panel" aria-labelledby="usage-heading" hidden>
-            <div class="usage-heading"><h3 id="usage-heading">Allowance</h3><div class="allowance-tools"><span id="usage-updated"></span><span class="connection-detail">All times ET</span><button id="usage-refresh" class="connection-refresh" type="button" aria-label="Refresh allowance" title="Refresh allowance"><span id="usage-badge" class="visually-hidden">Checking…</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button></div></div>
+            <div class="usage-heading"><h3 id="usage-heading">Allowance</h3><div class="allowance-tools"><span id="usage-updated"></span><button id="usage-refresh" class="connection-refresh" type="button" aria-label="Refresh allowance" title="Refresh allowance"><span id="usage-badge" class="visually-hidden">Checking…</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 7v5h-5M4 17v-5h5M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button></div></div>
             <p id="usage-message">Allowance for your ChatGPT connection.</p>
 
             <div id="usage-windows"></div>
@@ -1782,9 +1782,9 @@ const homePage = `<!doctype html>
             amount.textContent = valid ? remaining + '% remaining' : 'Unavailable';
             label.append(amount, document.createTextNode(' · '), name);
             const reset = document.createElement('span'); reset.className = 'quota-reset';
-            const renewal = settingsEasternTime(window.reset_at, false);
+            const renewal = settingsTime(window.reset_at, {compact:true});
             reset.textContent = renewal && window.reset_at > Date.now() / 1000 ? 'Renews ' + renewal : 'Renewal time unavailable';
-            reset.title = (renewal ? 'Renews ' + settingsEasternTime(window.reset_at) : 'Renewal time unavailable') + (typeof window.window_minutes === 'number' && Number.isFinite(window.window_minutes) && window.window_minutes > 0 ? ' · ' + window.window_minutes + '-minute window' : '');
+            reset.title = (renewal ? 'Renews ' + settingsTime(window.reset_at) : 'Renewal time unavailable') + (typeof window.window_minutes === 'number' && Number.isFinite(window.window_minutes) && window.window_minutes > 0 ? ' · ' + window.window_minutes + '-minute window' : '');
             const summary = document.createElement('div'); summary.className = 'quota-summary'; summary.append(label, reset); row.append(summary);
             if (valid) {
               const track = document.createElement('div'); track.className = 'quota-track'; track.setAttribute('role', 'meter'); track.setAttribute('aria-label', name.textContent + ' remaining' + (stale ? ' (last known)' : '')); track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', '100'); track.setAttribute('aria-valuenow', String(remaining));
@@ -1850,13 +1850,16 @@ const homePage = `<!doctype html>
       }
       usageElement('refresh').addEventListener('click', () => { void usageRequest(usageData?.state === 'unavailable' ? 'status' : 'refresh'); });
 
-      function settingsEasternTime(at, full = true) {
+      function settingsTime(at, {compact = false, eastern = false} = {}) {
         if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) return '';
         const date = new Date(at * 1000);
         if (!Number.isFinite(date.getTime())) return '';
-        const timeZone = 'America/New_York';
-        return date.toLocaleDateString('en-US', {timeZone, month:'short', day:'numeric', year:full ? 'numeric' : undefined})
-          + (full ? ' at ' : ', ') + date.toLocaleTimeString('en-US', {timeZone, hour:'numeric', minute:'2-digit'}) + (full ? ' ET' : '');
+        const timeZone = eastern ? 'America/New_York' : undefined;
+        return date.toLocaleDateString('en-US', {timeZone, month:'short', day:'numeric', year:compact ? undefined : 'numeric'})
+          + (compact ? ', ' : ' at ') + date.toLocaleTimeString('en-US', {timeZone, hour:'numeric', minute:'2-digit', timeZoneName:compact || eastern ? undefined : 'short'}) + (eastern ? ' ET' : '');
+      }
+      function settingsEasternTime(at) {
+        return settingsTime(at, {eastern:true});
       }
       function resetTime(at) {
         const time = document.createElement('time');

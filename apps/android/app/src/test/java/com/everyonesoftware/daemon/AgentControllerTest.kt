@@ -146,6 +146,20 @@ class AgentControllerTest {
    assertEquals("Jul 1, 2026 at 8:00 AM ET",resetTime(java.time.Instant.parse("2026-07-01T12:00:00Z").epochSecond))
   }
  }
+ @Test fun allowanceRenewalUsesTheCurrentDeviceTimeZone() {
+  val at = java.time.Instant.parse("2026-12-11T02:11:00Z").epochSecond.toDouble()
+  val original = java.util.TimeZone.getDefault()
+  try {
+   java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Los_Angeles"))
+   assertEquals("Dec 10, 6:11 PM", renewalTime(at))
+   java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+   assertEquals("Dec 11, 11:11 AM", renewalTime(at))
+   assertNull(renewalTime(null))
+   assertNull(renewalTime(Double.POSITIVE_INFINITY))
+  } finally {
+   java.util.TimeZone.setDefault(original)
+  }
+ }
  @Test fun resetUsesExactConfirmationAndPublishesAuthoritativeStatusOnlyOnce() = runBlocking {
   Fixture(this).use { f ->
    val release=CountDownLatch(1)

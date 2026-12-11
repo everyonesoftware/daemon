@@ -84,7 +84,7 @@ internal fun AgentState.resetOffer(credits: ResetCredits?, blocked: Set<ResetTar
 
 private val eastern = ZoneId.of("America/New_York")
 private val resetDate = DateTimeFormatter.ofPattern("MMM d, uuuu 'at' h:mm a 'ET'", Locale.US).withZone(eastern)
-private val renewalDate = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US).withZone(eastern)
+private val renewalDate = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
 internal fun resetTime(seconds: Long) = resetDate.format(Instant.ofEpochSecond(seconds))
 internal fun renewalTime(seconds: Double?): String? = seconds?.takeIf { it in 1.0..253402300799.0 }
- ?.let { renewalDate.format(Instant.ofEpochSecond(it.toLong())) }
+ ?.let { renewalDate.withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(it.toLong())) }
