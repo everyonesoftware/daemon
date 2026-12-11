@@ -76,7 +76,7 @@ class ControllerUiRegressionTest {
    }
   }
   fun click(label: String) {
-   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText(label))
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText(label))
    compose.onNodeWithText(label).performClick()
    compose.waitUntil(10000) { !controller.state.value.busy }
   }
@@ -107,9 +107,9 @@ class ControllerUiRegressionTest {
  }
  @Test fun permissionsRevokeReadsBackRemainingGrants() {
   Fixture().use { f ->
-   val settings=compose.onNodeWithTag("settings-scroll")
-   settings.performScrollToNode(hasText("Permissions"))
-   compose.onNodeWithText("Permissions").assertExists()
+   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("settings-permissions"))
+   compose.onNodeWithTag("settings-permissions").performClick()
+   val settings=compose.onNodeWithTag("settings-detail")
    val revoke=hasContentDescription("Revoke search permission for Saved conversation")
    settings.performScrollToNode(revoke)
    compose.onNode(revoke).performClick()
@@ -190,6 +190,8 @@ class ControllerUiRegressionTest {
  }
  @Test fun testSavedKeyButtonUsesActualCheckEndpoint() {
   Fixture().use { f ->
+   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("settings-research"))
+   compose.onNodeWithTag("settings-research").performClick()
    f.click("Test saved key")
    val request=f.requests.last { it.method=="POST" }
    assertEquals("/api/research/settings/check",request.path)
@@ -199,6 +201,7 @@ class ControllerUiRegressionTest {
  }
  @Test fun savedDisconnectedAccountHasReconnectSeparateFromAddAccount() {
   Fixture().use { f ->
+   compose.onNodeWithTag("settings-chatgpt").performClick()
    f.click("Reconnect with ChatGPT")
    assertEquals("/auth/start",f.requests.last { it.method=="POST" }.path)
    f.click("Add account")
@@ -207,7 +210,8 @@ class ControllerUiRegressionTest {
  }
  @Test fun pendingAccountSelectorResumesExactAccountWithoutPasswordConfirmation() {
   Fixture(pending=true).use { f ->
-   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText("Select active account"))
+   compose.onNodeWithTag("settings-chatgpt").performClick()
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText("Select active account"))
    compose.onNodeWithText("Select active account").performClick()
    compose.onNodeWithText("Saved account").performClick()
    compose.waitUntil(10000) { f.requests.any { it.path?.startsWith("/auth/start?")==true } && !f.controller.state.value.busy }
@@ -219,6 +223,7 @@ class ControllerUiRegressionTest {
  }
  @Test fun resetConfirmationCancelsWithoutWriteAndPublishesOnlyServerHistory() {
   Fixture(resets=true).use { f ->
+   compose.onNodeWithTag("settings-chatgpt").performClick()
    f.click("Use a reset")
    compose.onNodeWithText("Use 1 reset?").assertIsDisplayed()
    compose.onNode(hasText("Saved account",substring=true) and hasText("This can’t be undone.",substring=true)).assertExists()
@@ -234,19 +239,20 @@ class ControllerUiRegressionTest {
    java.util.UUID.fromString(body.text("attempt_id"))
    assertEquals(json("profile_id" to "profile_abcdefghijklmnopqrstuv","connection_id" to "connection","credit_id" to "first-credit","attempt_id" to body.text("attempt_id"),
     "confirmed_count" to 1,"confirmed_expires_at" to 4102444800L),body)
-   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText("Use a reset"))
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText("Use a reset"))
    compose.onNodeWithText("Use a reset").assertIsNotEnabled()
    f.click("Reset history")
-   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText("1 reset used"))
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText("1 reset used"))
    compose.onAllNodesWithText("1 reset used").assertCountEquals(1)
   }
  }
  @Test fun uncertainResetDoesNotReplayOrKeepTheObsoleteOffer() {
   Fixture(resets=true,failConsume=true).use { f ->
+   compose.onNodeWithTag("settings-chatgpt").performClick()
    f.click("Use a reset")
    compose.onNodeWithText("Use reset").performClick()
    compose.waitUntil(10000) { !f.controller.state.value.busy }
-   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText("Use a reset"))
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText("Use a reset"))
    compose.onNodeWithText("Use a reset").assertIsNotEnabled()
    compose.onNodeWithText("Could not verify the reset.",substring=true).assertExists()
    assertEquals(listOf("/api/usage/resets/consume"),f.actionPosts.map { it.path })

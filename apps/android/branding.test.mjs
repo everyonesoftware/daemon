@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {test} from 'node:test';
 
 const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
@@ -57,10 +57,12 @@ test('ordered catalog matches the preview bindings and supplies every native pal
  }
 });
 
-test('Themes precedes the unchanged Settings routes and brand artwork is theme-aware',()=>{
+test('Settings destinations stay grouped in the approved order and brand artwork is theme-aware',()=>{
  const source = read(main+'MainActivity.kt');
- const settings = source.slice(source.indexOf('private fun SettingsView'),source.indexOf('private fun SearchPermissions'));
- assert.deepEqual([...settings.matchAll(/Section\("([^"]+)"\)/g)].map(match=>match[1]),
+ const catalog = new URL(main+'SettingsNavigation.kt',import.meta.url);
+ assert.ok(existsSync(catalog), 'The Android Settings index should declare its drill-down destinations');
+ const settings = read(main+'SettingsNavigation.kt');
+ assert.deepEqual([...settings.matchAll(/^ (?:Themes|Updates|Connection|ChatGPT|Research|Permissions|Memory|Password|SignOut)\("([^"]+)"/gm)].map(match=>match[1]),
   ['Themes','Updates','Connection','ChatGPT Connection','Web Research','Permissions','Memory','Reset Password','Sign Out']);
  assert.equal((source.match(/DaemonBrand\(style=MaterialTheme\.typography\.headlineMedium\)/g) ?? []).length,2);
  assert.equal((source.match(/DaemonBrand\(style=MaterialTheme\.typography\.headlineLarge\)/g) ?? []).length,1);

@@ -47,7 +47,6 @@ import java.time.Instant
  }
  val scheme = MaterialTheme.colorScheme
  val type = MaterialTheme.typography
- HorizontalDivider()
  FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
    modifier = Modifier.focusRequester(headingFocus).focusable().semantics(mergeDescendants = true) { heading() }) {

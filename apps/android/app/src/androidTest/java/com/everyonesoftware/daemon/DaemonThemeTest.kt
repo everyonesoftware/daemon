@@ -88,6 +88,7 @@ class DaemonThemeTest {
      val foxLauncher = launcherPixels("FoxLauncher")
      compose.onNodeWithContentDescription("Settings").performClick()
      await("settings-scroll")
+     compose.onNodeWithTag("settings-themes").performClick()
      lateinit var before: MainActivity
      scenario.onActivity { before = it }
      val iconPixels = mutableSetOf(foxLauncher)
@@ -111,9 +112,11 @@ class DaemonThemeTest {
      assertEquals(6, iconPixels.size)
      assertEquals(6, headers.size)
      assertEquals(6, backgrounds.size)
+     compose.onNodeWithContentDescription("Back to Settings").performClick()
+     compose.onNodeWithTag("settings-themes").assert(hasText("Barn owl"))
      val settings = compose.onNodeWithTag("settings-scroll")
-     settings.performScrollToNode(hasText("Sign out", ignoreCase = false))
-     compose.onNodeWithText("Sign out").performClick()
+     settings.performScrollToNode(hasTestTag("settings-sign-out"))
+     compose.onNodeWithTag("settings-sign-out").performClick()
      compose.onNodeWithText("Confirm sign out").performClick()
      await("login")
      compose.onNodeWithText("Daemon").assertIsDisplayed()

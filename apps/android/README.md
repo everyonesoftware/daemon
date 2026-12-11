@@ -22,6 +22,8 @@ Read the JUnit XML under `app/build/test-results/testDebugUnitTest`; compilation
 alone is not native execution. Use only an explicitly task-owned emulator serial.
 Do not restart the shared adb server or operate on another task's emulator.
 
+Settings uses a grouped overview with individual pages. Back from a Settings page
+returns to its row; Back from usage history returns to the provider's Settings page.
 Settings → Themes switches the palette and matching launcher icon on this device,
 independently of the signed-in account. Red fox is the clean-install default.
 The other themes are Pine marten, Arctic hare, Snow leopard, Mottled cat, and

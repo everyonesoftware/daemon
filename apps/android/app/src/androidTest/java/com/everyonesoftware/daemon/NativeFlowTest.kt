@@ -2,11 +2,14 @@ package com.everyonesoftware.daemon
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,13 +83,17 @@ class NativeFlowTest {
    assertNotNull(controller.state.value.error,controller.state.value.user)
    compose.onNodeWithContentDescription("Settings").performClick()
    idle()
-   val settings=compose.onNodeWithTag("settings-scroll")
+   val overview=compose.onNodeWithTag("settings-scroll")
+   overview.performScrollToNode(hasTestTag("settings-research"))
+   compose.onNodeWithTag("settings-research").performClick()
+   val settings=compose.onNodeWithTag("settings-detail")
    settings.performScrollToNode(hasText("Brave Search API key"))
    compose.onNodeWithText("Brave Search API key").performTextInput("synthetic-native-android-permissions")
    settings.performScrollToNode(hasText("Verify and save key"))
    compose.onNodeWithText("Verify and save key").performClick()
    idle()
    assertTrue(controller.state.value.error,controller.state.value.researchSettings?.flag("configured")==true)
+   compose.onNodeWithContentDescription("Back to Settings").performClick()
    compose.onNodeWithContentDescription("Back to chat").performClick()
    compose.onNodeWithText("Request web research").assertDoesNotExist()
    compose.onNodeWithTag("composer").performTextInput(prompt)
@@ -115,12 +122,15 @@ class NativeFlowTest {
    compose.runOnUiThread { controller.navigate("chat") }
    compose.onNodeWithContentDescription("Settings").performClick()
    idle()
+   overview.performScrollToNode(hasTestTag("settings-permissions"))
+   compose.onNodeWithTag("settings-permissions").performClick()
    val revoke=hasContentDescription("Revoke search permission for $prompt")
    settings.performScrollToNode(revoke)
    compose.onNode(revoke).performClick()
    idle()
    settings.performScrollToNode(hasText("No saved search permissions."))
    compose.onNodeWithText("No saved search permissions.").assertIsDisplayed()
+   compose.onNodeWithContentDescription("Back to Settings").performClick()
    compose.onNodeWithContentDescription("Back to chat").performClick()
    compose.onNodeWithTag("composer").performTextInput("A follow-up search needs a new permission")
    compose.onNodeWithTag("send").performClick()
@@ -132,6 +142,7 @@ class NativeFlowTest {
    assertEquals(4,controller.state.value.messages.size)
   } finally { compose.runOnUiThread { controller.close() } }
  }
+ @OptIn(ExperimentalTestApi::class)
  @Test fun loginChatHistoryAndApprovedSettingsReachRealTransport() {
   MockWebServer().use { server ->
    server.dispatcher = object: Dispatcher() { override fun dispatch(r: RecordedRequest): MockResponse {
@@ -146,6 +157,7 @@ class NativeFlowTest {
      "/api/auth/profiles" -> "{\"active_profile_id\":\"\",\"profiles\":[]}"
      "/api/research/settings" -> "{\"settings\":{\"revision\":\"r\",\"configured\":false,\"status\":\"not_configured\",\"budget\":{\"enabled\":false,\"maximum\":100,\"period\":\"month\",\"timezone\":\"UTC\",\"revision\":\"b\"}}}"
      "/api/research/permissions" -> "{\"grants\":[]}"
+     "/api/research/history" -> "{\"provider\":\"brave\",\"points\":[]}"
      "/api/memories" -> "{\"enabled\":true,\"entries\":[]}"
      else -> "{}"
     }
@@ -166,6 +178,30 @@ class NativeFlowTest {
    compose.waitUntil(20000) { compose.onAllNodesWithText("saved answer").fetchSemanticsNodes().isNotEmpty() }
    compose.onNodeWithContentDescription("Settings").performClick()
    listOf("Themes","Updates","Connection","ChatGPT Connection","Web Research","Permissions","Memory","Reset Password","Sign Out").forEach { section -> compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText(section)); compose.onNodeWithText(section).assertExists() }
+   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("settings-connection"))
+   compose.onNodeWithTag("settings-connection").assert(hasText("127.0.0.1"))
+   compose.onNodeWithText("Brave Search API key").assertDoesNotExist()
+   compose.waitUntil(20000) { !controller.state.value.busy }
+   val research = compose.onNodeWithTag("settings-research")
+   compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("settings-research"))
+   // Compose's injected key events do not take the emulator out of Android touch mode.
+   InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+   compose.waitForIdle()
+   research.performSemanticsAction(SemanticsActions.RequestFocus)
+   research.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+   compose.onNodeWithText("Brave Search API key").assertIsDisplayed()
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText("View search usage history"))
+   compose.onNodeWithText("View search usage history").performClick()
+   compose.onNodeWithText("Search usage history").assertIsDisplayed()
+   compose.onNodeWithContentDescription("Back to Web Research").assertIsDisplayed()
+   compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+   assertEquals("settings",controller.state.value.screen)
+   compose.onNodeWithContentDescription("Back to Settings").assertIsDisplayed()
+   compose.onNodeWithTag("settings-detail").performScrollToNode(hasText("Brave Search API key"))
+   compose.onNodeWithText("Brave Search API key").assertIsDisplayed()
+   compose.onNodeWithContentDescription("Back to Settings").performClick()
+   research.assertIsDisplayed().assertIsFocused()
+   compose.onNodeWithText("Brave Search API key").assertDoesNotExist()
    assertTrue(server.requestCount >= 9)
    controller.close()
   }
