@@ -5,15 +5,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -109,34 +104,19 @@ internal val LocalDaemonAppearance = staticCompositionLocalOf<DaemonAppearance> 
 @Composable internal fun ThemePicker() {
  val appearance = LocalDaemonAppearance.current
  val selected = appearance.current
- var open by rememberSaveable { mutableStateOf(false) }
- OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("choose-theme")) {
-  DaemonArtwork(selected, Modifier.size(32.dp))
-  Spacer(Modifier.width(12.dp))
-  Text(selected.name, Modifier.weight(1f))
-  Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
- }
- if (open) AlertDialog(
-  onDismissRequest = { open = false },
-  title = { Text("Choose a theme") },
-  text = {
-   LazyColumn(Modifier.heightIn(max = 388.dp).selectableGroup().testTag("theme-options"),
-    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    items(appearance.themes, key = { it.id }) { theme ->
-     val checked = theme == selected
-     Surface(shape = MaterialTheme.shapes.small, color = if (checked) selected.selection else selected.surface,
-      contentColor = selected.text, border = BorderStroke(1.dp, if (checked) selected.accent else selected.border)) {
-      Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("theme-${theme.id}")
-       .selectable(checked, role = Role.RadioButton, onClick = { appearance.select(theme) }).padding(horizontal = 12.dp, vertical = 6.dp),
-       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-       DaemonArtwork(theme, Modifier.size(34.dp))
-       Text(theme.name, Modifier.weight(1f))
-       RadioButton(selected = checked, onClick = null)
-      }
-     }
+ Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  for (theme in appearance.themes) {
+   val checked = theme == selected
+   Surface(shape = MaterialTheme.shapes.small, color = if (checked) selected.selection else selected.surface,
+    contentColor = selected.text, border = BorderStroke(1.dp, if (checked) selected.accent else selected.border)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("theme-${theme.id}")
+     .selectable(checked, role = Role.RadioButton, onClick = { appearance.select(theme) }).padding(horizontal = 12.dp, vertical = 6.dp),
+     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+     DaemonArtwork(theme, Modifier.size(34.dp))
+     Text(theme.name, Modifier.weight(1f))
+     RadioButton(selected = checked, onClick = null)
     }
    }
-  },
-  confirmButton = { TextButton(onClick = { open = false }) { Text("Done") } },
- )
+  }
+ }
 }

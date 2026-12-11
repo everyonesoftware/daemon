@@ -89,20 +89,22 @@ class DaemonThemeTest {
      compose.onNodeWithContentDescription("Settings").performClick()
      await("settings-scroll")
      compose.onNodeWithTag("settings-themes").performClick()
+     compose.onNodeWithTag("theme-fox").assertIsDisplayed().assertIsSelected()
+     for ((id, label) in themes) {
+      compose.onNodeWithTag("theme-$id").assert(hasText(label))
+     }
+     compose.onNodeWithTag("choose-theme").assertDoesNotExist()
      lateinit var before: MainActivity
      scenario.onActivity { before = it }
      val iconPixels = mutableSetOf(foxLauncher)
      val headers = mutableSetOf(headerPixels())
      val backgrounds = mutableSetOf(compose.onNodeWithTag("daemon-header").captureToImage().toPixelMap()[0,0].toArgb())
      for ((id, label, alias) in themes.drop(1) + themes.first() + themes.last()) {
-      compose.onNodeWithTag("choose-theme").performTouchInput { click() }
-      val rows = compose.onNodeWithTag("theme-options")
       val option = compose.onNodeWithTag("theme-$id")
-      rows.performScrollToNode(hasTestTag("theme-$id"))
+      option.performScrollTo().assert(hasText(label))
       option.assertIsDisplayed().performTouchInput { click() }
       option.assertIsSelected()
-      compose.onNodeWithText("Done").performClick()
-      compose.onNodeWithTag("choose-theme").assert(hasText(label))
+      compose.onNodeWithText("Done").assertDoesNotExist()
       assertEquals(id, preferences.getString("theme", null))
       iconPixels += launcherPixels(alias)
       headers += headerPixels()
@@ -114,6 +116,9 @@ class DaemonThemeTest {
      assertEquals(6, backgrounds.size)
      compose.onNodeWithContentDescription("Back to Settings").performClick()
      compose.onNodeWithTag("settings-themes").assert(hasText("Barn owl"))
+     compose.onNodeWithTag("settings-themes").performClick()
+     compose.onNodeWithTag("theme-barn-owl").performScrollTo().assertIsSelected()
+     compose.onNodeWithContentDescription("Back to Settings").performClick()
      val settings = compose.onNodeWithTag("settings-scroll")
      settings.performScrollToNode(hasTestTag("settings-sign-out"))
      compose.onNodeWithTag("settings-sign-out").performClick()
