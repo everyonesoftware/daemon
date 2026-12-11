@@ -73,7 +73,7 @@ Install both debug APKs on the owned emulator, reverse only its port, and run:
 ```sh
 adb -s "$OWNED_SERIAL" reverse tcp:19371 tcp:19371
 adb -s "$OWNED_SERIAL" shell am instrument -w -r -e agentFixture http://127.0.0.1:19371/ com.everyonesoftware.daemon.test/androidx.test.runner.AndroidJUnitRunner > "$RESULT_LOG" 2>&1
-node apps/android/verify-instrumentation.mjs "$RESULT_LOG" 15
+node apps/android/verify-instrumentation.mjs "$RESULT_LOG" 16
 ```
 
 The full suite requires `agentFixture`; omitting it must not report a false pass.
@@ -81,6 +81,8 @@ The conversation drawer regression exercises the local saved-title filter, focus
 Escape, and reset after starting a new conversation using on-device MockWebServer.
 The Settings search regression uses MockWebServer to verify a live saved timezone,
 typo matching, focus, exact-row navigation, and no requests during search.
+The ChatGPT allowance chart regression uses MockWebServer to verify the lifetime
+rate, real touch inspection of a recorded value, and range/window requests.
 The search permission test registers a disposable account and uses ordinary Send
 for both a model-proposed search and a reply without tools. It exercises inline
 approval, grant readback, revocation and Cancel against the real router, using

@@ -41,10 +41,7 @@ public sealed partial class MainWindow
         header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var windows = new ComboBox { Header = "Allowance window", Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Stretch };
         var display = new StackPanel { Spacing = 12 };
-        var detail = new StackPanel { Spacing = 8 };
-        var detailContent = new StackPanel { Spacing = 10, Children = { windows, detail } };
-        var info = new Expander { Header = "Forecast details", Content = detailContent, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Visibility = Visibility.Collapsed };
-        var body = new StackPanel { Spacing = 10, Padding = new Thickness(0, 0, 8, 0), Children = { display, info } };
+        var body = new StackPanel { Spacing = 10, Padding = new Thickness(0, 0, 8, 0), Children = { windows, display } };
         var scroller = new ScrollViewer { Content = body, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var content = new StackPanel { Spacing = 16, TabFocusNavigation = KeyboardNavigationMode.Cycle, Children = { header, scroller } };
         // Keep the history surface below the native drag region, rather than in a root-level modal popup.
@@ -74,11 +71,6 @@ public sealed partial class MainWindow
             if (e.Handled || e.Key != Windows.System.VirtualKey.Escape) return;
             e.Handled = true;
             if (rangeMenu.IsOpen) rangeMenu.Hide();
-            else if (info.IsExpanded)
-            {
-                info.IsExpanded = false;
-                info.Focus(FocusState.Keyboard);
-            }
             else Dismiss();
         };
 
@@ -104,7 +96,6 @@ public sealed partial class MainWindow
                 lastResult = null;
                 display.Children.Clear();
                 display.Children.Add(UsageHistoryPlot.Label("Loading usage history…", 14));
-                detail.Children.Clear();
             }
             string rangeId = selectedRange.Id;
             try
@@ -132,9 +123,8 @@ public sealed partial class MainWindow
                     }
                     finally { filling = false; }
                 }
-                RenderHistory(display, detail, model, result, rangeId);
+                RenderHistory(display, model, result, rangeId);
                 lastResult = result;
-                info.Visibility = Visibility.Visible;
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested) { }
             catch (SessionExpiredException) { if (OwnsRead()) ClearAccount(); }
@@ -146,7 +136,7 @@ public sealed partial class MainWindow
                     {
                         cached["stale"] = true;
                         cached["warning"] = "Usage history could not be refreshed. Showing last-known observations.";
-                        RenderHistory(display, detail, UsageHistoryChart.Create(cached, rangeId, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), cached, rangeId);
+                        RenderHistory(display, UsageHistoryChart.Create(cached, rangeId, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), cached, rangeId);
                     }
                     else
                     {
@@ -211,12 +201,11 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void RenderHistory(StackPanel display, StackPanel detail, UsageHistoryChart model, JsonNode result, string range)
+    private static void RenderHistory(StackPanel display, UsageHistoryChart model, JsonNode result, string range)
     {
         var oldPlot = display.Children.OfType<UsageHistoryPlot>().FirstOrDefault();
         var plotFocus = oldPlot?.FocusState ?? FocusState.Unfocused;
         display.Children.Clear();
-        detail.Children.Clear();
         string current = model.Ledger && model.RemainingCount is long count ? $"{count:N0} searches left" :
             model.Remaining is double remaining ? $"{remaining:0.#}% left" : "Unavailable";
         var value = UsageHistoryPlot.Label(current, 26, UsageHistoryPlot.Ink);
@@ -229,22 +218,12 @@ public sealed partial class MainWindow
         display.Children.Add(HistoryRow(value, resetText));
 
         var forecast = model.Forecast;
-        bool overBudget = forecast is not null && forecast.End.At < model.ResetAt;
-        bool partial = forecast is not null && forecast.Lookback - forecast.Seconds > 1;
-        bool shortHistory = forecast is not null && forecast.Lookback < 86400;
-        var color = overBudget ? UsageHistoryPlot.Amber : UsageHistoryPlot.Accent;
-        string estimate = forecast is null ? "Forecast unavailable" : model.Remaining == 0 ? "Allowance depleted" :
-            forecast.Rate == 0 ? "No usage recorded in the observed history" : overBudget ?
-            "May run out in about " + HistoryDuration(forecast.End.At - model.Now) : $"About {forecast.End.Remaining:0.#}% projected at reset";
-        display.Children.Add(UsageHistoryPlot.Label(estimate, 15, forecast is null ? null : color));
-        var metrics = new List<string> { model.DailyBudget is double budget ? $"Daily budget: {budget:0.#}% / day" : "Daily budget unavailable" };
-        if (forecast is not null)
+        if (forecast is not null && forecast.End.At < model.ResetAt)
         {
-            string pace = shortHistory ? "Short-term pace" : partial ? "Covered-history pace" : "Past 24 hours";
-            metrics.Add($"{pace}: {forecast.Rate * 86400:0.#}% / day");
-            metrics.Add((overBudget ? "Above budget" : "Within budget") + (partial ? " · partial coverage" : ""));
+            string runout = model.Remaining == 0 ? "Allowance depleted" :
+                "May run out in about " + HistoryDuration(forecast.End.At - model.Now);
+            display.Children.Add(UsageHistoryPlot.Label(runout, 15, UsageHistoryPlot.Amber));
         }
-        display.Children.Add(UsageHistoryPlot.Label(string.Join("    ", metrics), 12));
         string warning = result.Text("warning");
         if (warning == "" && model.Outdated)
             warning = model.ReadingAge is long age ? $"Allowance last checked {HistoryDuration(age)} ago; current allowance may have changed." : "Last-known observations; current allowance may have changed.";
@@ -259,31 +238,18 @@ public sealed partial class MainWindow
             if (oldPlot is not null) plot.RestoreInspection(oldPlot);
             display.Children.Add(plot);
             if (plotFocus != FocusState.Unfocused) plot.Focus(plotFocus);
+
+            string legend = model.GapConnectors.Length > 0 ? "━ Recorded    ··· Gap" : "━ Recorded";
+            if (forecast is not null && forecast.End.At > model.Now)
+            {
+                string rate = forecast.PercentPerDay.ToString(forecast.PercentPerDay is > 0 and < 0.01 ? "G3" : "0.##");
+                legend += $"    ╌ Lifetime average · {rate}% / day";
+            }
+            display.Children.Add(UsageHistoryPlot.Label(legend, 12));
         }
         else display.Children.Add(UsageHistoryPlot.Label(model.Ledger && !model.Remaining.HasValue
             ? "No remaining allowance percentage is available for this search cap."
             : "No recorded history for this window yet. Missing data does not mean no allowance remains.", 13));
-
-        string basis = forecast is null ? model.ForecastReason :
-            "Forecast: " + (shortHistory ? "recent " + HistoryDuration(forecast.Lookback) : "past 24 hours") +
-            " · " + HistoryDuration(forecast.Seconds) + " covered" + (forecast.ResetCount > 0 ? " · spans a reset" : "");
-        display.Children.Add(new Border { BorderBrush = UsageHistoryPlot.Rule, BorderThickness = new Thickness(0, 1, 0, 0) });
-        display.Children.Add(UsageHistoryPlot.Label(hasPlot ? basis + "    ━ Recorded" + (forecast is not null ? "    ╌ Recent average" : "") : basis, 12));
-        string scope = model.Ledger ? "Brave Search · Daemon cap, not provider billing" : "ChatGPT · " +
-            (result.Items("windows").FirstOrDefault(w => w.Text("id") == result.Text("window_id"))?.Text("label") ?? "Codex-reported allowance");
-        detail.Children.Add(UsageHistoryPlot.Label(scope, 13, UsageHistoryPlot.Ink));
-        if (forecast is not null)
-        {
-            detail.Children.Add(UsageHistoryPlot.Label($"{forecast.Consumed:0.#}% consumed, including observed idle time. Pace: {forecast.Rate * 86400:0.#}% / day.", 12));
-            if (forecast.DepletedSeconds > 0)
-                detail.Children.Add(UsageHistoryPlot.Label($"Depleted for {HistoryDuration(forecast.DepletedSeconds)}; consumption excludes demand blocked by the limit.", 12));
-        }
-        string hourly = model.HourlyForecast is not { } recent ? model.HourlyReason : recent.Rate == 0 ?
-            "No usage recorded." : $"{recent.Rate * 3600:0.#}% used. If that pace continues: " +
-            (recent.End.At == model.ResetAt ? "resets before running out." : $"about {HistoryDuration(recent.End.At - model.Now)} left.");
-        detail.Children.Add(UsageHistoryPlot.Label("Last hour: " + hourly, 12));
-        detail.Children.Add(UsageHistoryPlot.Label("Recorded line is a time-smoothed trend. Inspection shows exact readings and identifies threshold crossings and projections. " +
-            (model.Ledger ? "" : "Dotted gaps are not readings or forecast evidence. ") + "Forecasts are estimates.", 12));
     }
 
     private static Grid HistoryRow(params FrameworkElement[] elements)

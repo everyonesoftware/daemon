@@ -4,8 +4,12 @@ namespace Daemon.Core;
 
 public sealed record UsageChartPoint(double At, double Remaining, long ResetAt = 0, long WindowMinutes = 0);
 
-public sealed record UsageChartForecast(double Rate, double Seconds, double Consumed, double DepletedSeconds,
-    int ResetCount, double Lookback, UsageChartPoint End);
+public sealed record UsageChartForecast(double Rate, double Seconds, double Consumed, UsageChartPoint End);
+
+public sealed record UsageLifetimeForecast(double PercentPerDay, long Since, long CoveredSeconds, UsageChartPoint End)
+{
+    public double Rate => PercentPerDay / 86_400;
+}
 
 public sealed class UsageHistoryChart
 {
@@ -19,10 +23,8 @@ public sealed class UsageHistoryChart
     public long? ReadingAge { get; private init; }
     public bool Outdated { get; private init; }
     public double? DailyBudget { get; private init; }
-    public UsageChartForecast? Forecast { get; private init; }
-    public string ForecastReason { get; private init; } = "";
+    public UsageLifetimeForecast? Forecast { get; private init; }
     public UsageChartForecast? HourlyForecast { get; private init; }
-    public string HourlyReason { get; private init; } = "";
     public bool Ledger { get; private init; }
     public UsageChartPoint[][] Segments { get; private init; } = [];
     public UsageChartPoint[][] DisplaySegments { get; private init; } = [];
@@ -77,11 +79,22 @@ public sealed class UsageHistoryChart
         var stale = Field(input, "stale") is JsonValue flag && flag.TryGetValue<bool>(out var isStale) && isStale;
         long? readingAge = observed > 0 ? Math.Max(0, now - observed) : null;
         var fresh = !stale && observed > 0 && observed - now <= 5 && readingAge <= maxAge;
-        // Forecasts use the server's raw coverage, not range-dependent display buckets.
-        var evidence = Field(input, "forecast_points") is JsonArray raw
-            ? Group(ReadPoints(raw, now), ledger, gap) : groups;
-        var daily = Project(evidence, now, observed, gap, resetAt, remaining, fresh, ledger, Day, acrossGroups: true);
-        var hourly = Project(evidence, now, observed, gap, resetAt, remaining, fresh, ledger, 3_600, acrossGroups: false);
+        UsageLifetimeForecast? forecast = null;
+        UsageChartForecast? hourly = null;
+        if (fresh && resetAt > now && remaining is double balance)
+        {
+            forecast = ProjectLifetime(Field(input, "lifetime_average"), now, observed, resetAt, balance);
+
+            // Only the legacy hourly metric computes a rate from raw observations.
+            var evidence = Field(input, "forecast_points") is JsonArray raw
+                ? Group(ReadPoints(raw, now), ledger, gap) : groups;
+            if (evidence.Length > 0)
+            {
+                var last = evidence[^1][^1];
+                if ((ledger || now - last.At <= gap) && (last.ResetAt == 0 || last.ResetAt == resetAt) && last.Remaining == balance)
+                    hourly = ProjectHour(evidence[^1], now, observed, resetAt, balance, ledger);
+            }
+        }
 
         return new()
         {
@@ -92,10 +105,8 @@ public sealed class UsageHistoryChart
             ReadingAge = readingAge,
             Outdated = stale || readingAge > maxAge,
             DailyBudget = fresh && resetAt > now ? remaining * Day / (resetAt - now) : null,
-            Forecast = daily.Forecast,
-            ForecastReason = daily.Reason,
-            HourlyForecast = hourly.Forecast,
-            HourlyReason = hourly.Reason,
+            Forecast = forecast,
+            HourlyForecast = hourly,
             RemainingCount = Integer(input, "remaining_count"),
             Ledger = ledger,
             Segments = segments,
@@ -107,58 +118,46 @@ public sealed class UsageHistoryChart
         };
     }
 
-    private static (UsageChartForecast? Forecast, string Reason) Project(UsageChartPoint[][] groups, long now,
-        long observed, long gap, long resetAt, double? remaining, bool fresh, bool ledger, int window, bool acrossGroups)
+    private static UsageLifetimeForecast? ProjectLifetime(JsonNode? node, long now, long observed, long resetAt, double balance)
     {
-        if (!fresh || groups.Length == 0 || (!ledger && now - groups[^1][^1].At > gap))
-            return (null, "Latest allowance reading is out of date.");
-        var last = groups[^1][^1];
-        if (remaining is not { } balance || resetAt <= now || (last.ResetAt > 0 && last.ResetAt != resetAt) || last.Remaining != balance)
-            return (null, "Current allowance or reset time is unavailable or has changed.");
+        if (node is not JsonObject average || Number(average, "percent_per_day") is not double perDay ||
+            !double.IsFinite(perDay) || perDay < 0) return null;
+        long since = Positive(average, "since"), coveredSeconds = Positive(average, "covered_seconds");
+        if (since == 0 || since > observed || coveredSeconds == 0) return null;
+        return new(perDay, since, coveredSeconds, ProjectionEnd(now, resetAt, balance, perDay / Day));
+    }
 
+    private static UsageChartForecast? ProjectHour(UsageChartPoint[] group, long now, long observed, long resetAt,
+        double balance, bool ledger)
+    {
         // Ledger cutoff balances are anchored to the server snapshot, not receipt time.
+        const int window = 3_600;
+        var last = group[^1];
         var measuredAt = ledger ? observed : last.At;
         var cutoff = measuredAt - window;
-        var firstComparableAt = measuredAt;
-        double seconds = 0, consumed = 0, depleted = 0;
-        int resetCount = 0;
-        long? previousReset = null;
-        for (int index = acrossGroups ? 0 : groups.Length - 1; index < groups.Length; index++)
+        double seconds = 0, consumed = 0;
+        for (int i = 1; i < group.Length; i++)
         {
-            var group = groups[index];
-            var tail = group[^1];
-            if (last.WindowMinutes > 0 && tail.WindowMinutes > 0 && last.WindowMinutes != tail.WindowMinutes) continue;
-            if (tail.At >= cutoff) firstComparableAt = Math.Min(firstComparableAt, group[0].At);
-            var before = seconds;
-            for (int i = 1; i < group.Length; i++)
-            {
-                var from = group[i - 1];
-                var to = group[i];
-                var duration = Math.Min(measuredAt, to.At) - Math.Max(cutoff, from.At);
-                if (duration <= 0) continue;
-                seconds += duration;
-                // For the ledger the decline belongs to its event, not to the idle interval.
-                consumed += (from.Remaining - to.Remaining) * (ledger ? 1 : duration / (to.At - from.At));
-                if (from.Remaining == 0 && to.Remaining == 0) depleted += duration;
-            }
-            if (seconds <= before) continue;
-            if (acrossGroups && previousReset.HasValue && previousReset != group[0].ResetAt) resetCount++;
-            previousReset = tail.ResetAt;
+            var from = group[i - 1];
+            var to = group[i];
+            var duration = Math.Min(measuredAt, to.At) - Math.Max(cutoff, from.At);
+            if (duration <= 0) continue;
+            seconds += duration;
+            // For the ledger the decline belongs to its event, not to the idle interval.
+            consumed += (from.Remaining - to.Remaining) * (ledger ? 1 : duration / (to.At - from.At));
         }
         if (ledger && last.At < measuredAt)
-        {
-            var duration = measuredAt - Math.Max(cutoff, last.At);
-            firstComparableAt = Math.Min(firstComparableAt, last.At);
-            seconds += duration;
-            if (last.Remaining == 0) depleted += duration;
-        }
-        if (seconds <= 0) return (null, "A second timestamped allowance reading is needed to measure a pace.");
-        if (!acrossGroups && seconds < window) return (null, "Needs a complete hour of recent history.");
+            seconds += measuredAt - Math.Max(cutoff, last.At);
+        if (seconds < window) return null;
 
         var rate = consumed / seconds;
+        return new(rate, seconds, consumed, ProjectionEnd(now, resetAt, balance, rate));
+    }
+
+    private static UsageChartPoint ProjectionEnd(long now, long resetAt, double balance, double rate)
+    {
         var exhaustion = balance == 0 ? now : rate > 0 ? now + balance / rate : double.PositiveInfinity;
-        var end = new UsageChartPoint(Math.Min(resetAt, exhaustion), exhaustion <= resetAt ? 0 : Math.Max(0, balance - rate * (resetAt - now)));
-        return (new(rate, seconds, consumed, depleted, resetCount, Math.Min(window, measuredAt - firstComparableAt), end), "");
+        return new(Math.Min(resetAt, exhaustion), exhaustion <= resetAt ? 0 : Math.Max(0, balance - rate * (resetAt - now)));
     }
 
     // Input is one sorted, normalized display segment. These knots are for rendering only.
@@ -212,10 +211,11 @@ public sealed class UsageHistoryChart
         ? field.TryGetValue<long>(out var integer) ? integer : field.TryGetValue<int>(out var small) ? small : null
         : null;
     private static long Positive(JsonObject? obj, string name) => Math.Max(0, Integer(obj, name) ?? 0);
+    private static double? Number(JsonObject? obj, string name) => Field(obj, name) is JsonValue field && field.TryGetValue<double>(out var number)
+        ? number : Integer(obj, name);
     private static double? Percent(JsonObject? obj)
     {
-        if (Field(obj, "remaining_percent") is not JsonValue field) return null;
-        double? percent = field.TryGetValue<double>(out var number) ? number : Integer(obj, "remaining_percent");
+        var percent = Number(obj, "remaining_percent");
         return percent is >= 0 and <= 100 ? percent : null;
     }
 

@@ -75,6 +75,9 @@ func (a *accountStore) researchHistory(userID, rangeID string, now time.Time) (u
 	if b.Maximum < 1 {
 		return h, errors.New("invalid Daemon cap")
 	}
+	if h.LifetimeAverage, err = researchLifetime(tx, userID, b.Maximum, h.TrackingStartedAt, now); err != nil {
+		return h, err
+	}
 	h.Scope = fmt.Sprintf("Brave Search · Daemon %s cap", b.Period)
 	selected, err := historyRangeStart(rangeID, now, h.PeriodStart)
 	if err != nil {

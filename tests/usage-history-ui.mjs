@@ -14,7 +14,8 @@ assert.match(html, /id="usage-history-open-chatgpt"[^>]*aria-haspopup="dialog"/,
 assert.match(html, /id="usage-history-open-brave"[^>]*aria-haspopup="dialog"/, 'Brave usage needs its own history trigger');
 assert.match(html, /<dialog[^>]*id="usage-history-dialog"/, 'History must use a native modal');
 const historyMarkup=html.match(/<dialog id="usage-history-dialog"[\s\S]*?<\/dialog>/)[0];
-assert.match(historyMarkup, /<details id="usage-history-details"[\s\S]*?<summary[^>]*aria-label="Forecast details"[\s\S]*?id="usage-history-rate"[\s\S]*?id="usage-history-note"[\s\S]*?<\/details>/, 'Forecast explanation and caveat belong in on-demand details');
+assert.doesNotMatch(historyMarkup, /<details\b|Forecast details|usage-history-(?:basis|budget|comparison|hourly-rate|note)\b/, 'Retire the explanatory Forecast footer and disclosure, leaving a chart legend');
+assert.match(historyMarkup, /<label id="usage-history-window-label" hidden>Allowance window <select id="usage-history-window">/, 'The optional window selector remains separately accessible');
 assert.doesNotMatch(historyMarkup.match(/<header[\s\S]*?<\/header>/)[0], /usage-history-scope/, 'Remove the redundant provider/window subtitle from the header');
 assert.doesNotMatch(historyMarkup, /<small>current remaining<\/small>/, 'The remaining value needs no redundant label');
 console.log('PASS provider-scoped native modal entry points');
@@ -24,7 +25,8 @@ const context = vm.createContext({});
 vm.runInContext(modelSource + '\nthis.model = usageHistoryModel;', context);
 const now = 2000000000;
 const points = Array.from({length:61}, (_, i) => ({at:now-3600+i*60,remaining_percent:100-i,reset_at:now+7200}));
-const data = {provider:'chatgpt',scope:'weekly',observed_at:now,tracking_started_at:now-86400,period_start:now-86400,reset_at:now+7200,remaining_percent:40,points,stale:false,gap_seconds:180};
+const lifetime = (percent_per_day, t=now, covered_seconds=3600) => ({percent_per_day,since:t-14*86400,covered_seconds});
+const data = {provider:'chatgpt',scope:'weekly',observed_at:now,tracking_started_at:now-86400,period_start:now-86400,reset_at:now+7200,remaining_percent:40,points,stale:false,gap_seconds:180,lifetime_average:lifetime(1440)};
 let m = context.model(data, '24h', now);
 assert.equal(m.segments.length, 1);
 assert.equal(m.forecast.end.at, now+2400, 'Projection must stop at depletion before reset');
@@ -33,16 +35,15 @@ assert.deepEqual(Array.from(m.milestones.filter(p=>p.kind==='milestone'), p=>p.r
 assert.equal(context.model({...data,reset_at:now+600,points:points.map(p=>({...p,reset_at:now+600}))},'24h',now).forecast.end.at,now+600);
 assert.equal(context.model({...data,stale:true},'24h',now).forecast,null,'Stale observations cannot support a forecast');
 assert.equal(context.model({...data,remaining_percent:null},'24h',now).forecast,null);
-assert.equal(context.model({...data,points:points.slice(-4)},'24h',now).forecast.seconds,180,'Use even a few minutes of available history, with its actual duration');
+assert.equal(context.model({...data,points:points.slice(-4)},'24h',now).forecast.percentPerDay,1440,'Sparse display samples do not change lifetime pace');
 const gapped = points.filter((_,i)=>i<20||i>30);
 m=context.model({...data,points:gapped},'24h',now);
 assert.equal(m.segments.length,2,'Do not draw invented history through missing samples');
-assert.equal(m.forecast.seconds,48*60,'Combine covered intervals on both sides, excluding the missing 12 minutes');
-assert.equal(m.forecast.consumed,48,'Do not attribute the gap decrease to observed consumption');
+assert.equal(m.forecast.percentPerDay,1440,'Missing display intervals do not change lifetime pace');
 assert.equal(m.displaySegments.length,1,'Connect readings less than an hour apart without changing forecast coverage');
 assert.equal(m.gapConnectors.length,0);
 const sparsePoints=[{at:now-7500,remaining_percent:80,reset_at:data.reset_at},{at:now-7200,remaining_percent:79,reset_at:data.reset_at},{at:now-3600,remaining_percent:70,reset_at:data.reset_at},{at:now,remaining_percent:60,reset_at:data.reset_at}];
-const sparse=context.model({...data,remaining_percent:60,points:sparsePoints},'24h',now);
+const sparse=context.model({...data,remaining_percent:60,points:sparsePoints,lifetime_average:undefined,forecast_points:points},'24h',now);
 assert.equal(sparse.displaySegments.length,3,'An hour or more separates solid display segments');
 assert.equal(sparse.displaySegments[0].length,2,'Five-minute readings connect solidly');
 assert.equal(sparse.gapConnectors.length,2,'Connect long gaps with explicit dotted bridges');
@@ -50,7 +51,7 @@ assert.equal(sparse.forecast,null,'Display bridges must not supply forecast evid
 assert.equal(context.model({...data,points:[sparsePoints[0],{...sparsePoints[1],at:now-3901}]},'24h',now).displaySegments.length,1,'A 3599-second gap remains solid');
 const resetPoints=points.map((p,i)=>({...p,reset_at:i<30?now-1800:now+7200,remaining_percent:i<30?100-i:130-i}));
 m=context.model({...data,remaining_percent:70,points:resetPoints},'24h',now);
-assert.equal(m.segments.length,2,'Reset must split history');assert.equal(m.forecast.seconds,59*60,'Combine consumption measured separately within both reset periods');
+assert.equal(m.segments.length,2,'Reset must split history');assert.equal(m.forecast.percentPerDay,1440,'Reset boundaries in the graph do not change lifetime pace');
 assert.equal(m.displaySegments.length,2,'Display must still break at resets');
 assert.equal(m.gapConnectors.length,0,'Never bridge a reset or balance increase');
 for (const range of ['24h','week']) {
@@ -60,36 +61,21 @@ for (const range of ['24h','week']) {
 assert.deepEqual(Array.from(context.model({...data,points:[{at:now-90000,remaining_percent:10,reset_at:now-88000},...resetPoints]},'24h',now).resets),[now-1800],'Exclude resets outside the selected history range');
 assert.deepEqual(Array.from(context.model({...data,points:[{at:now-90000,remaining_percent:10,reset_at:now-88000},...resetPoints]},'week',now).resets),[now-88000,now-1800],'The week view includes earlier resets');
 assert.deepEqual(Array.from(context.model(data,'24h',now).resets),[],'Future resets are not historical markers');
-const brave={...data,provider:'brave',gap_seconds:0,points:[{at:now-7200,remaining_percent:100},{at:now-1800,remaining_percent:90},{at:now,remaining_percent:80}],remaining_percent:80};
-m=context.model(brave,'week',now);assert.equal(m.segments.length,1);assert.equal(m.forecastHourly.rate,20/3600,'Ledger uses the last known hour-start balance, not invented interpolation');
+const brave={...data,provider:'brave',gap_seconds:0,points:[{at:now-7200,remaining_percent:100},{at:now-1800,remaining_percent:90},{at:now,remaining_percent:80}],remaining_percent:80,lifetime_average:lifetime(40)};
+m=context.model(brave,'week',now);assert.equal(m.segments.length,1);assert.equal(m.forecast.percentPerDay,40,'Brave uses the server lifetime rate, not recent ledger events');
 const sameSecond={...brave,points:[{at:now-7200,remaining_percent:100},{at:now-7200,remaining_percent:95},{at:now-1800,remaining_percent:90},{at:now,remaining_percent:80}]};
 assert.equal(context.model(sameSecond,'week',now).segments[0][0].remaining_percent,95,'Multiple ledger changes in one second retain the final balance, not the pre-event baseline');
 assert.equal(context.model({...brave,remaining_percent:null,points:[]},'period',now).forecast,null);
 assert.equal(context.model({...data,period_start:0,tracking_started_at:'<invalid timestamp>'},'period',now).start,now,'Malformed timestamps must never become chart markup');
 const dailyPoints = Array.from({length:1442}, (_,i) => ({at:now-86460+i*60,remaining_percent:i<=1381?64:64-(i-1381)/5,reset_at:now+604800}));
-const dailyData = {...data,reset_at:now+604800,remaining_percent:52,points:dailyPoints};
-let daily = context.model(dailyData,'24h',now);
-assert.ok(daily.forecast,'A full day of recorded history supports the recent average');
-assert.equal(daily.forecastHourly.rate,12/3600,'Hourly pace remains a separate detail');
-assert.equal(daily.forecast.rate,12/86400,'Recent average includes idle hours');
-assert.equal(daily.forecast.end.at,now+52/(12/86400),'Recent-average projection stops at depletion');
-assert.equal(context.model({...dailyData,points:dailyPoints.slice(-61)},'24h',now).forecast.seconds,3600,'Short history is labeled with its measured duration, not a full day');
+const dailyData = {...data,reset_at:now+604800,remaining_percent:52,points:dailyPoints,lifetime_average:lifetime(16)};
+const daily = context.model(dailyData,'24h',now);
+assert.equal(daily.forecast.end.at,now+52/(16/86400),'Lifetime projection stops at depletion, even beyond the displayed history range');
+assert.equal(daily.forecast.end.remaining_percent,0);
 assert.equal(context.model({...dailyData,stale:true},'24h',now).forecast,null,'Stale readings disable the forecast');
-assert.equal(context.model({...dailyData,points:dailyPoints.filter((_,i)=>i<100||i>110)},'24h',now).forecast.seconds,1428*60,'Missing coverage is excluded without discarding earlier observed idle time');
-assert.equal(context.model({...dailyData,points:dailyPoints.map((p,i)=>({...p,reset_at:i<100?now-80000:p.reset_at}))},'24h',now).forecast.seconds,1439*60,'A reset excludes its crossing interval, not the previous recorded period');
-const idleDaily=context.model({...dailyData,remaining_percent:52,points:dailyPoints.map(p=>({...p,remaining_percent:52}))},'24h',now);
-assert.equal(idleDaily.forecast.end.at,dailyData.reset_at,'No daily consumption projects a flat balance until reset');
-assert.equal(idleDaily.forecast.end.remaining_percent,52);
-const emptyDaily=context.model({...dailyData,remaining_percent:0,points:dailyPoints.map(p=>({...p,remaining_percent:0}))},'24h',now);
-assert.equal(emptyDaily.forecast.end.at,now,'An already depleted balance must not project remaining time until reset');
-const idleHourData={...dailyData,remaining_percent:52,points:dailyPoints.map((p,i)=>({...p,remaining_percent:i<1381?64-(12*i/1381):52}))};
-const idleHour=context.model(idleHourData,'24h',now);
-assert.ok(idleHour.forecastHourly,'A fully observed idle hour supports an hourly detail');
-assert.equal(idleHour.forecastHourly.rate,0);
-assert.equal(idleHour.forecastHourly.end.at,idleHourData.reset_at);
-assert.equal(idleHour.forecastHourly.end.remaining_percent,52);
-assert.ok(idleHour.forecast.rate>0,'Earlier daily usage remains visible when the recent hour is idle');
-console.log('PASS observed-only history, gap/reset boundaries, recent-hour forecast and endpoint limits');
+const idleHourData={...dailyData,points:dailyPoints.map((p,i)=>({...p,remaining_percent:i<1381?64-(12*i/1381):52}))};
+assert.equal(context.model(idleHourData,'24h',now).forecast.rate,daily.forecast.rate,'A different recent-hour pace does not change the lifetime forecast');
+console.log('PASS observed-only history, gap/reset boundaries and lifetime endpoint limits');
 const controllerSource=html.split('// BEGIN usage history controller')[1]?.split('// END usage history controller')[0];
 assert.ok(controllerSource,'History modal must load scoped server observations');
 class Element {
@@ -123,14 +109,14 @@ assert.equal(requests[0].url,'/api/usage/history?profile_id=p1&range=24h');
 assert.equal(el('usage-history-title').textContent,'ChatGPT usage');
 assert.equal(el('usage-history-window').value,'weekly','Use server-selected longest window by default');
 assert.equal(el('usage-history-window-label').hidden,false);
-assert.match(el('usage-history-scope').textContent,/Weekly window/,'Show the human-readable window label, not an opaque profile scope');
+assert.deepEqual(el('usage-history-window').children.map(o=>o.textContent),['Weekly window','5-hour window'],'Keep human-readable allowance windows');
 el('usage-history-range').value='week';await el('usage-history-range').listeners.change();
 assert.ok(requests.at(-1).url.includes('range=week'));assert.ok(requests.at(-1).url.includes('window_id=weekly'));
 assert.equal(requests.every(r=>!r.options.method||r.options.method==='GET'),true,'History never triggers usage refresh mutations or Brave tests');
 let resolve;delayed=new Promise(r=>{resolve=r;});const pending=env.readHistory();env.closeHistory();
 assert.equal(requests.at(-1).options.signal.aborted,true,'Closing aborts an in-flight read');
-resolve({ok:true,json:async()=>({...data,scope:'wrong late data'})});await pending;delayed=null;
-assert.notEqual(el('usage-history-scope').textContent,'wrong late data');
+resolve({ok:true,json:async()=>({...data,remaining_percent:1,scope:'wrong late data'})});await pending;delayed=null;
+assert.notEqual(el('usage-history-value').textContent,'1% left','Closing ignores late allowance data');
 env.fetch=async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>({...brave,remaining_percent:null,points:[],warning:'Daemon cap is disabled'})};};
 await env.openHistory('brave',el('usage-history-open-brave'));
 assert.equal(requests.at(-1).url,'/api/research/history?range=24h');
@@ -177,23 +163,19 @@ env.fetch=async()=>({ok:true,json:async()=>({...data,window_id:'weekly',windows:
 await env.openHistory('chatgpt',el('usage-history-open-chatgpt'));
 el('usage-history-dialog').listeners.close({});
 assert.equal(el('usage-history-dialog').open,true,'A queued close event from a previous opening must not close the new modal');
-assert.doesNotMatch(el('usage-history-note').textContent,/Forecast stops/,'Keep detailed forecast assumptions out of the compact visible footer');
 const chartHTML=el('usage-history-plot').innerHTML;
 assert.match(chartHTML,/viewBox="0 20 800 306"/,'Crop blank SVG margins, not the data plot');
 const axis=chartHTML.match(/id="usage-history-now"[^>]*y1="([\d.]+)" y2="([\d.]+)"/);
 assert.equal(Number(axis[2])-Number(axis[1])-4,232,'Preserve the original desktop data-axis height');
 assert.match(html,/#usage-history-dialog \{[^}]*width:min\(900px,[^}]*padding:18px 20px/,'Compact padding must not enlarge the existing 900px desktop popup');
 assert.match(html,/\.history-headline \{[^}]*margin-top:10px/,'Reclaim the oversized headline gap');
-assert.match(el('usage-history-estimate').textContent,/May run out in about/,'Familiar shows the recent-average outcome, not an hourly headline');
-assert.match(el('usage-history-basis').textContent,/Forecast:.*1 hour.*covered/,'Label forecast coverage, not all stored history');
-assert.match(el('usage-history-budget').textContent,/Daily budget: 480% \/ day/,'Show the remaining allowance divided by time until reset');
-assert.match(el('usage-history-average').textContent,/Short-term pace: 1,440% \/ day/);
-assert.doesNotMatch(historyMarkup,/>1h pace<|>24h pace</,'Only the recent-average series appears in the legend');
+assert.match(el('usage-history-estimate').textContent,/May run out in about/,'Familiar shows the lifetime runout warning');
+assert.equal(el('usage-history-average').hidden,false);
+assert.match(el('usage-history-average-rate').textContent,/^Lifetime average: 1,440% \/ day$/);
 assert.match(chartHTML,/class="usage-history-recorded"[^>]*d="[^"]* C /,'Production rendering uses a smooth curve for sampled readings');
 const recordedPath=chartHTML.match(/class="usage-history-recorded" d="([^"]+)"/)[1];
 assert.ok((recordedPath.match(/ C /g)||[]).length<30,'Production rendering uses time-smoothed knots rather than every minute reading');
-assert.match(el('usage-history-note').textContent,/time-smoothed.*exact readings/,'Explain the visual smoothing without relabeling exact inspection readings');
-assert.match(chartHTML, /id="usage-history-forecast"[^>]*stroke-dasharray="5 6"/);
+assert.match(chartHTML, /id="usage-history-forecast"[^>]*stroke-dasharray="10 6"/);
 assert.equal((chartHTML.match(/class="usage-history-milestone"/g)||[]).length,5,'All 90/75/50/25/10 crossings always visible, without a toggle');
 assert.match(chartHTML,/1 hour ago/,'Show a sparse hourly marker in 24h view');assert.doesNotMatch(chartHTML,/10 min/);
 const svg=el('usage-history-chart');
@@ -213,29 +195,27 @@ env.fetch=async()=>({ok:true,json:async()=>dailyData});
 await env.openHistory('chatgpt',el('usage-history-open-chatgpt'));
 assert.doesNotMatch(el('usage-history-plot').innerHTML,/id="usage-history-forecast-daily"/,'The familiar chart has one forecast, not competing hourly and daily lines');
 assert.match(el('usage-history-estimate').textContent,/May run out/);
-assert.match(el('usage-history-rate').textContent,/idle time.*1 day/,'Explain that the average includes idle time and its actual duration');
-assert.match(el('usage-history-hourly-rate').textContent,/Last hour: 12%/,'Hourly pace moves into details');
 el('usage-history-chart').onkeydown({key:'End',target:el('usage-history-chart'),preventDefault(){},stopPropagation(){}});
-assert.match(el('usage-history-tip-text').textContent,/Recent average/,'The single projection can be inspected and identified');
+assert.ok(el('usage-history-tip-text').textContent.includes('Lifetime average: 16% / day · Tracking since ' + new Date(dailyData.lifetime_average.since*1000).toLocaleDateString()),'Keyboard inspection identifies the numeric pace and exact tracking date');
 dom.activeElement=el('usage-history-chart');
 vm.runInContext('renderUsageHistory();',env);
 el('usage-history-chart').onkeydown({key:'Enter',target:el('usage-history-chart'),preventDefault(){},stopPropagation(){}});
-assert.match(el('usage-history-tip-text').textContent,/Recent average.*pinned/,'A redraw between End and Enter preserves the keyboard forecast selection');
+assert.match(el('usage-history-tip-text').textContent,/Lifetime average.*pinned/,'A redraw between End and Enter preserves the keyboard forecast selection');
 env.Date=class extends Date{static now(){return (now+1)*1000;}};
 vm.runInContext('renderUsageHistory();',env);
 assert.equal(el('usage-history-cursor-point').cx,786,'A pinned forecast endpoint follows the visible endpoint when time advances during redraw');
-assert.match(el('usage-history-tip-text').textContent,/Recent average.*pinned/);
+assert.match(el('usage-history-tip-text').textContent,/Lifetime average.*pinned/);
 env.Date=class extends Date{static now(){return now*1000;}};
 dom.activeElement=null;
 env.closeHistory();
 env.fetch=async()=>({ok:true,json:async()=>idleHourData});
 await env.openHistory('chatgpt',el('usage-history-open-chatgpt'));
-assert.match(el('usage-history-hourly-rate').textContent,/Last hour: no usage recorded/,'Idle hourly details do not imply the whole forecast is flat');
+assert.match(el('usage-history-average-rate').textContent,/^Lifetime average: 16% \/ day$/,'Recent idle time does not replace the lifetime pace');
 const dailyPath=el('usage-history-plot').innerHTML.match(/id="usage-history-forecast" d="([^"]+)"/)[1];
 const [,dailyX,dailyY]=dailyPath.match(/L ([\d.]+) ([\d.]+)/);
 el('usage-history-chart').onpointerdown({button:0,pointerId:2,clientX:Number(dailyX),clientY:(Number(dailyY)-20)*400/306});
 el('usage-history-chart').onpointerup({pointerId:2,clientX:Number(dailyX),clientY:(Number(dailyY)-20)*400/306});
-assert.match(el('usage-history-tip-text').textContent,/Recent average.*pinned/,'Pointer can pin the average projection during an idle hour');
+assert.match(el('usage-history-tip-text').textContent,/Lifetime average.*pinned/,'Pointer can pin the average projection during an idle hour');
 env.closeHistory();
 assert.ok(html.includes('#usage-history-dialog::backdrop'),'Native modal needs approved dark backdrop');
 assert.ok(html.includes('.history-headline > span { margin-left:auto;'),'Reset belongs on the right of current remaining');
@@ -247,12 +227,11 @@ for (const age of [61,120,180,181]) {
   assert.match(el('usage-history-message').textContent,/last checked.*ago/i,'Explain the age of a delayed reading');
   if(age<=180) {
     assert.match(el('usage-history-estimate').textContent,/May run out/);
-    assert.match(el('usage-history-budget').textContent,/Daily budget:/);
     assert.match(el('usage-history-message').textContent,/delayed/i);
   } else {
-    assert.equal(el('usage-history-estimate').textContent,'Forecast unavailable');
-    assert.match(el('usage-history-basis').textContent,/out of date/i,'Show the actual reason without requiring details');
-    assert.equal(el('usage-history-budget').textContent,'Daily budget unavailable');
+    assert.equal(el('usage-history-estimate').textContent,'');
+    assert.match(el('usage-history-message').textContent,/current allowance may have changed/i);
+    assert.equal(el('usage-history-average').hidden,true);
   }
   env.closeHistory();
 }
@@ -262,20 +241,20 @@ env.fetch=async()=>({ok:true,json:async()=>({...brave,remaining_count:80})});
 await env.openHistory('brave',el('usage-history-open-brave'));
 assert.match(el('usage-history-plot').innerHTML,/class="usage-history-recorded"[^>]*d="[^"]* C /,'Brave uses the same time-smoothed curve as ChatGPT');
 assert.doesNotMatch(el('usage-history-plot').innerHTML,/class="usage-history-recorded"[^>]*d="[^"]* H /,'Brave display is no longer a step line');
-assert.match(el('usage-history-note').textContent,/Daemon cap.*time-smoothed.*exact readings/,'Brave discloses display smoothing too');
 assert.equal(el('usage-history-value').textContent,'80 searches left','Smoothing cannot alter the exact search count');
 key('Home');key('ArrowRight');
 assert.match(el('usage-history-tip-text').textContent,/90% remaining.*Recorded/,'Inspection retains the original ledger event balance');
-assert.match(el('usage-history-hourly-rate').textContent,/Last hour: 20%/,'Ledger forecast math remains unchanged');
+assert.match(el('usage-history-average-rate').textContent,/^Lifetime average: 40% \/ day$/);
 env.closeHistory();
 console.log('PASS Brave smoothing with exact search counts, ledger inspection and forecasts');
-env.fetch=async()=>({ok:true,json:async()=>({...data,remaining_percent:60,points:sparsePoints})});
+env.fetch=async()=>({ok:true,json:async()=>({...data,remaining_percent:60,points:sparsePoints,lifetime_average:undefined,forecast_points:points})});
 await env.openHistory('chatgpt',el('usage-history-open-chatgpt'));
 const sparseHTML=el('usage-history-plot').innerHTML;
 assert.equal((sparseHTML.match(/class="usage-history-gap"/g)||[]).length,2,'Render dotted connectors across hour-long gaps');
 assert.match(sparseHTML,/class="usage-history-gap"[^>]*stroke-dasharray="1 5"[^>]*stroke-linecap="round"/,'Missing-history bridges are dotted, distinct from the forecast');
 assert.doesNotMatch(sparseHTML,/<circle[^>]*r="3"/,'Do not clutter sparse history with standalone filled sample circles');
-assert.match(el('usage-history-note').textContent,/Dotted.*hour/i,'Explain long-gap connectors in details');
+assert.doesNotMatch(sparseHTML,/id="usage-history-forecast"/,'Dotted connectors and legacy points cannot activate a forecast');
+assert.match(sparseHTML,/Gaps of an hour or more are dotted/,'The chart describes line styles for screen readers');
 env.closeHistory();
 console.log('PASS sparse display connections without sample dots or invented forecast evidence');
 assert.match(html, /id="usage-history-open-chatgpt"[^>]* disabled/,'History cannot open while the active profile is still being discovered');
@@ -322,10 +301,7 @@ key('Home');key('ArrowRight');key('Enter');
 assert.match(el('usage-history-tip-text').textContent,/99% remaining.*Recorded.*pinned/,'Inspect the exact allowance reading inside a session');
 assert.doesNotMatch(el('usage-history-tip-text').textContent,/session|estimated|used|ongoing/i,'Allowance inspection never includes session context');
 assert.ok(el('usage-history-tooltip').style.top,'Position the usage popup near the inspected point');
-assert.match(el('usage-history-hourly-rate').textContent,/Current session/,'Existing on-demand pace details remain available');
-el('usage-history-details').open=true;
 documentListeners.pointerdown({target:el('usage-history-value')});
-assert.equal(el('usage-history-details').open,false,'Outside pointer interaction dismisses information');
 assert.equal(el('usage-history-tooltip').hidden,true,'Outside pointer interaction dismisses the pinned chart popup');
 env.closeHistory();
 env.fetch=async()=>({ok:true,json:async()=>data});await env.openHistory('chatgpt',el('usage-history-open-chatgpt'));
@@ -333,7 +309,7 @@ const forecastChart=el('usage-history-chart');forecastChart.onkeydown({key:'End'
 env.fetch=async()=>({ok:true,json:async()=>({...data,stale:true})});await env.readHistory();
 assert.equal(el('usage-history-tooltip').hidden,true,'A stale forecast must also dismiss its pinned projected point');
 env.closeHistory();
-console.log('PASS line-only usage inspection with backend session evidence and outside disclosure dismissal');
+console.log('PASS line-only usage inspection with backend session evidence and outside tooltip dismissal');
 env.fetch=async()=>({ok:true,json:async()=>({...data,remaining_percent:70,points:resetPoints})});
 await env.openHistory('chatgpt',el('usage-history-open-chatgpt'));
 for (const range of ['24h','week']) {
@@ -359,15 +335,19 @@ if (process.argv.includes('--browser')) {
     if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end(page);return;}
     calls.push(req.url);
     const t=Math.floor(Date.now()/1000),url=new URL(req.url,'http://127.0.0.1');
-    const result={...data,scope:'ChatGPT · weekly allowance',observed_at:t,tracking_started_at:t-86400,period_start:t-86400,reset_at:t+7200,points:points.map(p=>({...p,at:p.at-now+t,reset_at:t+7200})),window_id:'weekly',windows:[{id:'weekly',label:'Weekly allowance'},{id:'five',label:'5-hour allowance'}]};
-    if(dailyHistory)Object.assign(result,{remaining_percent:dailyData.remaining_percent,reset_at:t+604800,points:(dailyHistory==='idle'?idleHourData.points:dailyPoints).map(p=>({...p,at:p.at-now+t,reset_at:t+604800}))});
-    if(dailyHistory==='stairs')Object.assign(result,{remaining_percent:29,reset_at:t+241920,points:Array.from({length:481},(_,i)=>({at:t-28800+i*60,remaining_percent:37-Math.floor(i/60),reset_at:t+241920}))});
-    if(url.pathname==='/api/research/history')Object.assign(result,{provider:'brave',scope:'Brave Search · Daemon cap',gap_seconds:0,remaining_count:80,remaining_percent:80,points:[{at:t-7200,remaining_percent:100},{at:t-1800,remaining_percent:90},{at:t,remaining_percent:80}],...(capDisabled?{remaining_percent:null,points:[],warning:'Daemon cap is disabled'}:{})});
+    const result={...data,scope:'ChatGPT · weekly allowance',observed_at:t,tracking_started_at:t-86400,period_start:t-86400,reset_at:t+7200,points:points.map(p=>({...p,at:p.at-now+t,reset_at:t+7200})),lifetime_average:lifetime(1440,t),window_id:'weekly',windows:[{id:'weekly',label:'Weekly allowance'},{id:'five',label:'5-hour allowance'}]};
+    if(dailyHistory)Object.assign(result,{remaining_percent:dailyData.remaining_percent,lifetime_average:lifetime(16,t),reset_at:t+604800,points:(dailyHistory==='idle'?idleHourData.points:dailyPoints).map(p=>({...p,at:p.at-now+t,reset_at:t+604800}))});
+    if(dailyHistory==='stairs')Object.assign(result,{remaining_percent:29,lifetime_average:lifetime(24,t),reset_at:t+241920,points:Array.from({length:481},(_,i)=>({at:t-28800+i*60,remaining_percent:37-Math.floor(i/60),reset_at:t+241920}))});
+    if(url.pathname==='/api/research/history')Object.assign(result,{provider:'brave',scope:'Brave Search · Daemon cap',gap_seconds:0,remaining_count:80,remaining_percent:80,lifetime_average:lifetime(40,t),points:[{at:t-7200,remaining_percent:100},{at:t-1800,remaining_percent:90},{at:t,remaining_percent:80}],...(capDisabled?{remaining_percent:null,points:[],warning:'Daemon cap is disabled'}:{})});
     if(url.searchParams.get('window_id')==='five')Object.assign(result,{scope:'ChatGPT · 5-hour allowance',window_id:'five'});
-    if(sparseHistory)result.points=result.points.slice(-4);
-    if(gapHistory)Object.assign(result,{remaining_percent:60,points:sparsePoints.map(p=>({...p,at:p.at-now+t,reset_at:t+7200}))});
+    if(sparseHistory) {
+      result.points=result.points.slice(-4);
+      result.forecast_points=result.points;
+      result.lifetime_average=sparseHistory==='legacy'?undefined:lifetime(48,t,180);
+    }
+    if(gapHistory)Object.assign(result,{remaining_percent:60,lifetime_average:undefined,points:sparsePoints.map(p=>({...p,at:p.at-now+t,reset_at:t+7200}))});
     if(resetHistory)Object.assign(result,{remaining_percent:70,points:resetPoints.map(p=>({...p,at:p.at-now+t,reset_at:p.reset_at-now+t}))});
-    if(steepHistory){const remaining=steepHistory==='recorded'?0:40;Object.assign(result,{remaining_percent:remaining,points:[{at:t-60,remaining_percent:100,reset_at:t+7200},{at:t,remaining_percent:remaining,reset_at:t+7200}]});}
+    if(steepHistory){const remaining=steepHistory==='recorded'?0:40;Object.assign(result,{remaining_percent:remaining,lifetime_average:steepHistory==='recorded'?undefined:lifetime(86400,t),points:[{at:t-60,remaining_percent:100,reset_at:t+7200},{at:t,remaining_percent:remaining,reset_at:t+7200}]});}
     if(sessionHistory && result.provider==='chatgpt')result.sessions=[{start_at:t-3600,end_at:t,last_used_at:t,used_percent:60,current:true,estimated:true}];
     if(readingDelay && result.provider==='chatgpt')Object.assign(result,{observed_at:t-readingDelay,stale:readingDelay>180,points:result.points.map(p=>({...p,at:p.at-readingDelay}))});
     res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));
@@ -402,7 +382,7 @@ if (process.argv.includes('--browser')) {
           assert.equal(await js("document.getElementById('usage-history-tooltip').hidden"),offset>12,kind+' curve '+offset+' CSS px sideways at width '+width+' must '+(offset<12?'inspect':'reject')+' the actual visible path');
           if(offset<12){
             assert.equal(await js('historyView.options.some(p=>p.at===historySelection.at && p.remaining_percent===historySelection.remaining_percent && p.kind===historySelection.kind)'),true,'Near-curve inspection selects an existing reading/threshold/forecast option, never a fitted balance');
-            assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),kind==='recorded'?/Recorded|Approximate threshold crossing/:/Recent average/,'Near-curve inspection retains the existing option provenance');
+            assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),kind==='recorded'?/Recorded|Approximate threshold crossing/:/Lifetime average/,'Near-curve inspection retains the existing option provenance');
           }
         }
       }
@@ -444,12 +424,13 @@ if (process.argv.includes('--browser')) {
       readingDelay=age;
       await js('usageHistoryRead()');
       if(age===181) {
-        assert.equal(await js("document.getElementById('usage-history-estimate').textContent"),'Forecast unavailable');
-        assert.match(await js("document.getElementById('usage-history-basis').textContent"),/out of date/);
+        assert.equal(await js("document.getElementById('usage-history-estimate').textContent"),'');
+        assert.match(await js("document.getElementById('usage-history-message').textContent"),/current allowance may have changed/);
+        assert.equal(await js("document.getElementById('usage-history-average').hidden"),true);
         assert.equal(await js("!!document.getElementById('usage-history-forecast')"),false);
       } else {
         assert.equal(await js("!!document.getElementById('usage-history-forecast')"),true,'Delayed polling retains the real rendered forecast, and a fresh poll restores it');
-        assert.match(await js("document.getElementById('usage-history-budget').textContent"),/Daily budget:/);
+        assert.equal(await js("document.getElementById('usage-history-average').hidden"),false);
         assert.match(await js("document.getElementById('usage-history-message').textContent"),age ? /last checked.*ago.*delayed/ : /^$/);
       }
     }
@@ -466,31 +447,24 @@ if (process.argv.includes('--browser')) {
     assert.equal(await js("document.getElementById('usage-history-unpin').hidden"),false);
     assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/40% remaining.*Recorded.*pinned/,'Real pointer capture drag ends on the exact final reading');
     await js("document.getElementById('usage-history-unpin').click()");
-    assert.equal(await js("document.getElementById('usage-history-details').open"),false,'Details start collapsed');
+    assert.equal(await js("document.querySelector('#usage-history-dialog details')"),null,'No forecast disclosure in the rendered dialog');
     assert.equal(await js("document.getElementById('usage-history-dialog').innerText.includes('current remaining')"),false);
     const chartHeight=await js("document.getElementById('usage-history-chart').getBoundingClientRect().height");
-    const detailPoint=await js("(()=>{const r=document.getElementById('usage-history-details-toggle').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()");
-    await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...detailPoint,button:'left',clickCount:1});
-    await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...detailPoint,button:'left',clickCount:1});
-    assert.equal(await js("document.getElementById('usage-history-details').open"),true,'Information control opens real details: '+JSON.stringify(await js("(()=>{const p=document.getElementById('usage-history-details-toggle'),r=p.getBoundingClientRect();return {point:{x:r.x,y:r.y,width:r.width,height:r.height},viewport:[innerWidth,innerHeight],hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML};})()")));
-    assert.equal(await js("document.getElementById('usage-history-chart').getBoundingClientRect().height"),chartHeight,'Opening details never resizes the plot');
-    assert.equal(await js("document.getElementById('usage-history-scope').getClientRects().length"),0,'Removed subtitle stays absent even when details are open');
-    await press('Escape');
-    assert.equal(await js("document.getElementById('usage-history-details').open"),false,'Escape dismisses details before the dialog');
-    assert.equal(await js("document.getElementById('usage-history-dialog').open"),true);
-    assert.equal(await js('document.activeElement.id'),'usage-history-details-toggle','Dismissal restores focus to the information control');
-    await press('Enter');
-    await until("document.getElementById('usage-history-details').open");
-    await js("(()=>{const w=document.getElementById('usage-history-window');w.value='five';w.dispatchEvent(new Event('change'));})()");await until("document.getElementById('usage-history-scope').textContent.includes('5-hour')");
+    await js("document.getElementById('usage-history-window').focus()");
+    await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
+    await until("document.getElementById('usage-history-window').value==='five' && !!document.getElementById('usage-history-chart')");
+    assert.equal(await js('document.activeElement.id'),'usage-history-window','Keyboard window change keeps focus');
+    assert.equal(await js("document.getElementById('usage-history-chart').getBoundingClientRect().height"),chartHeight,'Selecting an allowance window does not resize the plot');
     await js("(()=>{const r=document.getElementById('usage-history-range');r.value='week';r.dispatchEvent(new Event('change'));})()");await until("!!document.getElementById('usage-history-chart')");assert.ok(calls.some(c=>c.includes('range=week')&&c.includes('window_id=five')));
-    await js("document.getElementById('usage-history-details').open=false");
     dailyHistory=true;
     await js("document.getElementById('usage-history-close').click();document.getElementById('usage-history-open-chatgpt').click()");
     await until("!!document.getElementById('usage-history-forecast')");
     assert.equal(await js("document.querySelectorAll('#usage-history-forecast-daily').length"),0);
-    assert.equal(await js("document.getElementById('usage-history-forecast').getAttribute('stroke-dasharray')"),'5 6');
+    assert.equal(await js("document.getElementById('usage-history-forecast').getAttribute('stroke-dasharray')"),'10 6');
+    assert.equal(await js("(()=>{const p=document.getElementById('usage-history-forecast'),a=p.getPointAtLength(0),b=p.getPointAtLength(p.getTotalLength()),f=historyView.forecast;return Math.abs(a.x-historyView.x(f.start.at))<.05&&Math.abs(a.y-historyView.y(52))<.05&&Math.abs(b.x-historyView.x(f.end.at))<.05&&Math.abs(b.y-historyView.y(0))<.05;})()"),true,'The full line runs from the latest 52% balance to lifetime depletion, even beyond the default time horizon');
     await js("document.getElementById('usage-history-chart').focus()");await press('End');await js('renderUsageHistory()');await press('Enter');
-    assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/Recent average.*pinned/,'Real keyboard inspection identifies the recent-average projection');
+    assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/Lifetime average.*pinned/,'Real keyboard inspection identifies the lifetime-average projection');
     await press('Escape');
     for(const [width,height] of [[1280,844],[900,600],[390,844],[320,640]]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
@@ -507,16 +481,15 @@ if (process.argv.includes('--browser')) {
         assert.ok(await js("document.getElementById('usage-history-dialog').getBoundingClientRect().width")<=900,'Do not enlarge the existing desktop popup');
         assert.deepEqual(await js("(()=>{const s=getComputedStyle(document.getElementById('usage-history-dialog'));return [s.paddingTop,s.paddingRight];})()"),['18px','20px']);
       }
-      await js("document.getElementById('usage-history-details-toggle').click()");
-      assert.equal(await js("(()=>{const d=document.getElementById('usage-history-dialog'),p=document.querySelector('.history-details-body').getBoundingClientRect(),r=d.getBoundingClientRect();return p.left>=r.left&&p.right<=r.right&&p.top>=r.top&&p.bottom<=r.bottom&&d.scrollHeight<=d.clientHeight;})()"),true,'Open details stay inside the dialog without adding scrolling');
-      await js("document.getElementById('usage-history-details-toggle').click()");
+      assert.equal(await js("(()=>{const w=document.getElementById('usage-history-window'),d=document.getElementById('usage-history-dialog'),r=w.getBoundingClientRect(),b=d.getBoundingClientRect();return r.width>0&&r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom&&(innerWidth>600||r.height>=44);})()"),true,'Optional allowance window stays visible and usable at '+width);
+      assert.ok(await js("document.getElementById('usage-history-dialog').getBoundingClientRect().bottom-document.getElementById('usage-history-legend').getBoundingClientRect().bottom")<=20,'No explanatory footer consumes space below the chart legend at '+width);
       if(process.env.UI_SCREENSHOTS){const {data}=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.UI_SCREENSHOTS,'history-daily-'+width+'.png'),Buffer.from(data,'base64'));}
     }
     dailyHistory='stairs';
     await js("document.getElementById('usage-history-close').click();document.getElementById('usage-history-open-chatgpt').click()");
     await until("document.getElementById('usage-history-value').textContent==='29% left' && !!document.getElementById('usage-history-forecast')");
     assert.ok(await js("(document.querySelector('.usage-history-recorded').getAttribute('d').match(/ C /g)||[]).length<110"),'Real browser renders a reduced trend for quantized minute readings');
-    await js("document.getElementById('usage-history-chart').focus()");await press('End');await press('ArrowLeft');await press('ArrowLeft');await press('Enter');
+    await js("document.getElementById('usage-history-chart').focus()");await press('End');await press('ArrowLeft');await press('ArrowLeft');await press('ArrowLeft');await press('Enter');
     assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/29% remaining.*Recorded.*pinned/,'The latest exact reading remains inspectable after smoothing');
     await press('Escape');
     await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:844,deviceScaleFactor:1,mobile:false});
@@ -527,12 +500,12 @@ if (process.argv.includes('--browser')) {
     await until("!!document.getElementById('usage-history-forecast')");
     const endpoint=async id=>js("(()=>{const p=document.getElementById("+JSON.stringify(id)+"),v=p.getPointAtLength(p.getTotalLength()),s=new DOMPoint(v.x,v.y).matrixTransform(p.getScreenCTM());return {x:s.x,y:s.y};})()");
     const dailyEnd=await endpoint('usage-history-forecast');
-    assert.match(await js("document.getElementById('usage-history-hourly-rate').textContent"),/Last hour: no usage recorded/);
+    assert.match(await js("document.getElementById('usage-history-average-rate').innerText"),/^Lifetime average: 16% \/ day$/);
     await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...dailyEnd,button:'left',clickCount:1});
     await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...dailyEnd,button:'left',clickCount:1});
-    assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/Recent average.*pinned/,'Mouse can select the average endpoint');
+    assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/Lifetime average.*pinned/,'Mouse can select the average endpoint');
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
-    for(const [point,label] of [[dailyEnd,/Recent average.*pinned/]]){
+    for(const [point,label] of [[dailyEnd,/Lifetime average.*pinned/]]){
       await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
       await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),label,'Touch pins the average projection');
@@ -540,17 +513,16 @@ if (process.argv.includes('--browser')) {
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
     await js("document.getElementById('usage-history-close').click()");assert.equal(await js('document.activeElement.id'),'usage-history-open-chatgpt');dailyHistory=false;
     sparseHistory=true;await js("document.getElementById('usage-history-open-chatgpt').click()");await until("!!document.getElementById('usage-history-forecast')");
-    assert.match(await js("document.getElementById('usage-history-basis').textContent"),/Forecast:.*3 min.*covered/,'Sparse history still gives an estimate with its measured duration');
-    assert.equal(await js("document.getElementById('usage-history-dialog').innerText.includes('Needs a complete hour')"),false,'Hourly explanation is hidden until requested');
-    await js("document.getElementById('usage-history-details-toggle').click()");
-    assert.equal(await js("document.getElementById('usage-history-dialog').innerText.includes('Needs a complete hour')"),true,'The unavailable hourly detail does not prevent a recent-average forecast');
+    assert.match(await js("document.getElementById('usage-history-average-rate').innerText"),/^Lifetime average: 48% \/ day$/,'A sparse chart still renders the server lifetime average');
+    sparseHistory='legacy';await js('usageHistoryRead()');
+    assert.equal(await js("document.getElementById('usage-history-forecast')"),null,'Real browser does not project from legacy evidence alone');
+    assert.equal(await js("document.getElementById('usage-history-average').getClientRects().length"),0,'No empty lifetime legend when the average is absent');
     await js("document.getElementById('usage-history-close').click()");sparseHistory=false;
     await js("document.getElementById('usage-history-open-brave').click()");
     await until("document.getElementById('usage-history-value').textContent==='80 searches left' && !!document.getElementById('usage-history-forecast')");
     assert.match(await js("document.querySelector('.usage-history-recorded').getAttribute('d')"),/ C /,'Native Brave chart uses smoothed history');
     assert.doesNotMatch(await js("document.querySelector('.usage-history-recorded').getAttribute('d')"),/ [HV] /,'Native Brave chart no longer renders steps');
-    assert.match(await js("document.getElementById('usage-history-note').textContent"),/Daemon cap.*time-smoothed.*exact readings/);
-    assert.match(await js("document.getElementById('usage-history-hourly-rate').textContent"),/Last hour: 20%/);
+    assert.match(await js("document.getElementById('usage-history-average-rate').innerText"),/^Lifetime average: 40% \/ day$/);
     const curvePoint=await js("(()=>{const p=document.querySelector('.usage-history-recorded'),v=p.getPointAtLength(p.getTotalLength()*.35),s=new DOMPoint(v.x,v.y).matrixTransform(p.getScreenCTM());return {x:s.x,y:s.y};})()");
     await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...curvePoint});
     assert.equal(await js("document.getElementById('usage-history-tooltip').hidden"),false,'Hovering the visible smoothed curve remains inspectable between raw readings');
@@ -566,9 +538,7 @@ if (process.argv.includes('--browser')) {
     for(const width of [1280,390]) {
       await cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<500});
       await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
-      await js("document.getElementById('usage-history-details-toggle').click()");
-      assert.equal(await js("(()=>{const d=document.getElementById('usage-history-dialog'),r=d.getBoundingClientRect(),p=document.querySelector('.history-details-body').getBoundingClientRect();return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth&&p.top>=r.top&&p.bottom<=r.bottom;})()"),true,'Brave smoothing details fit desktop and narrow layouts');
-      await js("document.getElementById('usage-history-details-toggle').click()");
+      assert.equal(await js("(()=>{const d=document.getElementById('usage-history-dialog');return d.scrollHeight<=d.clientHeight&&d.scrollWidth<=d.clientWidth&&document.getElementById('usage-history-window-label').getClientRects().length===0;})()"),true,'Brave history fits without an allowance-window selector');
       if(process.env.UI_SCREENSHOTS){const {data}=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.UI_SCREENSHOTS,'history-brave-smoothed-'+width+'.png'),Buffer.from(data,'base64'));}
     }
     await js("document.getElementById('usage-history-close').click()");
@@ -600,9 +570,7 @@ if (process.argv.includes('--browser')) {
     assert.equal(await js("document.getElementById('usage-history-dialog').open"),false,'Second Escape from chart focus closes the dialog');
     assert.equal(await js("document.activeElement.id"),'usage-history-open-chatgpt');
     await js("document.getElementById('usage-history-open-chatgpt').click()");await until("!!document.querySelector('.usage-history-recorded')");
-    await js("document.getElementById('usage-history-details-toggle').click()");
-    await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...outsidePoint,button:'left',clickCount:1});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...outsidePoint,button:'left',clickCount:1});
-    assert.equal(await js("document.getElementById('usage-history-details').open"),false,'Outside click dismisses information without closing usage history');
+    assert.equal(await js("document.querySelector('#usage-history-dialog details')"),null);
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
     for(const width of [390,320]){
       await cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
@@ -619,10 +587,8 @@ if (process.argv.includes('--browser')) {
     console.log('PASS Chromium usage-only hover, blank-space rejection, mouse/touch pinning, keyboard redraw, popup bounds and outside dismissal');
     capDisabled=true;await js("document.getElementById('usage-history-open-brave').click()");await until("document.getElementById('usage-history-message').textContent.includes('disabled')");
     assert.equal(await js("document.getElementById('usage-history-plot').childElementCount"),0);assert.equal(await js("document.getElementById('usage-history-window-label').hidden"),true);
-    assert.equal(await js("document.getElementById('usage-history-details').open"),false,'Reopening a provider resets the details disclosure');
-    await js("document.getElementById('usage-history-details-toggle').click()");
-    assert.equal(await js("(()=>{const p=document.querySelector('.history-details-body').getBoundingClientRect(),d=document.getElementById('usage-history-dialog').getBoundingClientRect();return p.top>=d.top&&p.bottom<=d.bottom;})()"),true,'Details remain readable even without a chart');
+    assert.equal(await js("document.getElementById('usage-history-legend').getClientRects().length"),0,'Disabled cap has no chart legend');
     assert.deepEqual(errors,[]);assert.ok(calls.every(c=>!c.includes('/check')&&!c.includes('/refresh')));
-    console.log('PASS native Chromium focus, chart inspection, keyboard details, scoped windows, sparse/empty history and scroll-free 1280/900/390/320px layout');
+    console.log('PASS native Chromium focus, chart inspection, keyboard window selection, scoped windows, sparse/empty history and scroll-free 1280/900/390/320px layout');
   } finally {for(const job of jobs.values())clearTimeout(job.timer);socket?.close();await stopTestBrowser(browser);await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:100});await new Promise(r=>server.close(r));}
 }

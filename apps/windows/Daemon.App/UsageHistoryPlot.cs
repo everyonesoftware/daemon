@@ -47,10 +47,10 @@ internal sealed class UsageHistoryPlot : UserControl
         series = model.DisplaySegments.Select(g => (g, UsageHistoryChart.Trend(g, model.Ledger))).ToArray();
         IEnumerable<Reading> readings = model.Segments.SelectMany(group => group).Select(point => new Reading(point, Kind.Recorded))
             .Concat(model.Milestones.Select(point => new Reading(point, Kind.Threshold)));
-        if (model.Forecast is { } forecast && model.Remaining is double remaining)
+        if (model.Forecast is { } forecast && forecast.End.At > model.Now && model.Remaining is double remaining)
         {
-            double at = Math.Min(end, forecast.End.At);
-            readings = readings.Append(new Reading(new UsageChartPoint(at, Math.Max(0, remaining - forecast.Rate * (at - model.Now))), Kind.Forecast));
+            var endpoint = forecast.End.At <= end ? forecast.End : new UsageChartPoint(end, Math.Max(0, remaining - forecast.Rate * (end - model.Now)));
+            readings = readings.Append(new Reading(endpoint, Kind.Forecast));
         }
         options = readings.OrderBy(p => p.Point.At).ToArray();
         index = Math.Max(0, Array.FindLastIndex(options, p => p.Kind == Kind.Recorded));
@@ -61,7 +61,7 @@ internal sealed class UsageHistoryPlot : UserControl
         };
         AutomationProperties.SetLiveSetting(tipText, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(this, "Remaining allowance over time");
-        AutomationProperties.SetHelpText(this, "Solid line: recorded history. Dashed line: recent-average projection. Use Left and Right or Home and End to inspect readings, Enter to pin, Escape to clear.");
+        AutomationProperties.SetHelpText(this, "Solid line: recorded history. Dotted line: missing readings. Dashed line: lifetime-average projection. Use Left and Right or Home and End to inspect readings, Enter to pin, Escape to clear.");
         AutomationProperties.SetAccessibilityView(cursor, AccessibilityView.Raw);
         AutomationProperties.SetAccessibilityView(dot, AccessibilityView.Raw);
         IsTabStop = true;
@@ -176,7 +176,7 @@ internal sealed class UsageHistoryPlot : UserControl
         {
             var a = new Point(now, Y(remaining));
             var b = Pixel(projection.Point);
-            DrawLine(a, b, Accent, 2, [5, 6]);
+            DrawLine(a, b, Accent, 2, [8, 6]);
             hitLines.Add((a, b, -1));
         }
         foreach (var point in model.Milestones)
@@ -277,7 +277,8 @@ internal sealed class UsageHistoryPlot : UserControl
         Canvas.SetTop(dot, p.Y - 5);
         string kind = reading.Kind switch
         {
-            Kind.Forecast => "Projected · Recent average",
+            Kind.Forecast when model.Forecast is { } forecast =>
+                $"Projected · Lifetime average since {DateTimeOffset.FromUnixTimeSeconds(forecast.Since).ToLocalTime():d}",
             Kind.Threshold => model.Ledger ? "Recorded threshold crossing" : "Approximate threshold crossing",
             _ => "Recorded"
         };

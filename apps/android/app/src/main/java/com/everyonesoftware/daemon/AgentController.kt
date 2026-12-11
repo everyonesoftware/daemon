@@ -45,6 +45,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  private var settingsRefreshPending = false
  private var activeJob: Job? = null
  private var pollJob: Job? = null
+ private var historyRefreshJob: Job? = null
  private data class ChatOwner(val account: Int, val conversation: String, val request: String, val generation: Int)
  private class ResearchRun(val flow: ResearchFlow,val owner: ChatOwner) {
   var submittedSearchId = ""
@@ -80,7 +81,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
    } }
   }.also { activeJob = it; it.start() }
  }
- private fun invalidate() { epoch++; navigationGeneration++; chatGeneration++; settingsRefreshPending=false; activeJob?.cancel(); research?.approval?.cancel(); research?.stop?.cancel(); pollJob?.cancel(); api?.cancel(); research=null; redeemedResets.clear() }
+ private fun invalidate() { epoch++; navigationGeneration++; chatGeneration++; settingsRefreshPending=false; activeJob?.cancel(); research?.approval?.cancel(); research?.stop?.cancel(); pollJob?.cancel(); historyRefreshJob?.cancel(); api?.cancel(); research=null; redeemedResets.clear() }
  fun close() { invalidate(); scope.cancel() }
  fun login(endpoint: String, username: String, password: String, register: Boolean) {
   if(state.value.busy) return
@@ -201,7 +202,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
   }.also { run.stop=it; it.start() }
  }
  fun inspectRun(id: String) = action { val navigation=++navigationGeneration; val run=api!!.get("/api/runs/${enc(id)}"); if(navigation==navigationGeneration) update { it.copy(run=run,screen="run") } }
- fun navigate(screen: String) { navigationGeneration++; update { it.copy(screen=screen) }; if(screen=="settings") refreshSettings() }
+ fun navigate(screen: String) { navigationGeneration++; if(screen!="history") historyRefreshJob?.cancel(); update { it.copy(screen=screen) }; if(screen=="settings") refreshSettings() }
  fun refreshSettings(): Job? {
   if(state.value.busy) { settingsRefreshPending=true; return null }
   settingsRefreshPending=false
@@ -389,11 +390,39 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  fun changeServer() { invalidate(); api?.forget(); api=null; update { AgentState() } }
  fun history(provider: String, range: String = "24h", window: String = "") = action {
   require(provider in setOf("chatgpt","brave") && range in setOf("24h","week","period"))
+  val pendingRefresh=historyRefreshJob
+  val navigation=++navigationGeneration
+  val profile=state.value.profiles?.text("active_profile_id").orEmpty()
   update { it.copy(screen="history",history=null,historyProvider=provider,historyRange=range,historyWindow=window) }
-  val query="range=$range"+(if(provider=="chatgpt") "&profile_id=${enc(state.value.profiles?.text("active_profile_id").orEmpty())}&window_id=${enc(window)}" else "")
-  val data=api!!.get((if(provider=="chatgpt") "/api/usage/history?" else "/api/research/history?")+query)
-  check(data.text("provider")==provider && data["points"] is JsonArray)
-  update { it.copy(history=data,historyWindow=data.text("window_id")) }
+  pendingRefresh?.cancelAndJoin()
+  if(navigation!=navigationGeneration) return@action
+  val data=readHistory(requireNotNull(api),provider,range,window,profile)
+  if(navigation==navigationGeneration && state.value.screen=="history") update { it.copy(history=data,historyWindow=data.text("window_id")) }
+ }
+ private suspend fun readHistory(client: AgentApi, provider: String, range: String, window: String, profile: String): JsonObject {
+  val query="range=$range"+(if(provider=="chatgpt") "&profile_id=${enc(profile)}&window_id=${enc(window)}" else "")
+  val data=client.get((if(provider=="chatgpt") "/api/usage/history?" else "/api/research/history?")+query)
+  check(data.text("provider")==provider && data["points"] is JsonArray &&
+   (provider!="chatgpt" || data.text("scope").isEmpty() || data.text("scope")==profile)) { "Server returned invalid usage history" }
+  return data
+ }
+ internal suspend fun refreshAllowanceHistory() {
+  val snapshot=state.value
+  val client=api ?: return
+  if(snapshot.busy || snapshot.screen!="history" || snapshot.historyProvider!="chatgpt" || historyRefreshJob?.isActive==true) return
+  val navigation=navigationGeneration
+  val account=epoch
+  val profile=snapshot.profiles?.text("active_profile_id").orEmpty()
+  val job=scope.launch(start=CoroutineStart.LAZY) {
+   val data=try { readHistory(client,"chatgpt",snapshot.historyRange,snapshot.historyWindow,profile) }
+   catch(c: CancellationException) { throw c }
+   catch(_: Exception) { snapshot.history?.let { JsonObject(it + mapOf("stale" to JsonPrimitive(true), "warning" to JsonPrimitive("Could not refresh allowance history"))) } }
+   if(navigation==navigationGeneration && account==epoch && state.value.screen=="history" && data!=null) {
+    update { it.copy(history=data,historyWindow=data.text("window_id")) }
+   }
+  }
+  historyRefreshJob=job
+  try { job.join() } finally { job.cancel() }
  }
 }
 fun validatedVerificationUrl(value: String): String {

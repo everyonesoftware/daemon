@@ -57,6 +57,40 @@ class AgentControllerTest {
   """.trimIndent()
   private fun AgentController.offer(): ResetOffer? = state.value.let { resetOffer(it,it.resetCredits(java.time.Instant.now().epochSecond)) }
  }
+ @Test fun historyRefreshPreservesReadingsOnFailureAndFencesLateResultsAfterBack() = runBlocking {
+  Fixture(this).use { f ->
+   f.login(); f.settings()
+   val initial="""{"provider":"chatgpt","scope":"$profile","window_id":"weekly","stale":false,"points":[{"at":123,"remaining_percent":60}]}"""
+   val request="/api/usage/history?range=week&profile_id=$profile&window_id=weekly"
+   f.handler={ r -> if(r.path==request) response(initial) else null }
+   f.controller.history("chatgpt","week","weekly")!!.join()
+   val points=f.controller.state.value.history!!.rows("points")
+   assertEquals(60.0,points.single().number("remaining_percent")!!,0.0)
+
+   f.handler={ r -> if(r.path==request) response("{}",503) else null }
+   f.controller.refreshAllowanceHistory()
+   val stale=f.controller.state.value.history!!
+   assertTrue(stale.flag("stale"))
+   assertEquals(points,stale.rows("points"))
+   assertFalse(f.controller.state.value.busy)
+
+   val entered=CountDownLatch(1)
+   val finish=CountDownLatch(1)
+   f.handler={ r -> if(r.path!=request) null else {
+    entered.countDown(); finish.await(10,TimeUnit.SECONDS)
+    response(initial.replace("60","12"))
+   } }
+   val refresh=launch { f.controller.refreshAllowanceHistory() }
+   try {
+    assertTrue(withContext(Dispatchers.IO) { entered.await(5,TimeUnit.SECONDS) })
+    f.controller.navigate("settings")
+   } finally { finish.countDown() }
+   refresh.join(); f.idle()
+   assertEquals("settings",f.controller.state.value.screen)
+   assertEquals(stale,f.controller.state.value.history)
+   assertEquals(3,f.requests.count { it.method=="GET" && it.path==request })
+  }
+ }
  @Test fun configuredSendPreparesSearchWithExactChatRequestButDoesNotRequireConsent() = runBlocking {
   Fixture(this).use { f ->
    f.login()

@@ -15,6 +15,11 @@ type usageHistoryWindow struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 }
+type usageLifetimeAverage struct {
+	PercentPerDay  float64 `json:"percent_per_day"`
+	Since          int64   `json:"since"`
+	CoveredSeconds int64   `json:"covered_seconds"`
+}
 type usageHistory struct {
 	Provider          string                `json:"provider"`
 	Scope             string                `json:"scope"`
@@ -28,6 +33,7 @@ type usageHistory struct {
 	Windows           []usageHistoryWindow  `json:"windows,omitempty"`
 	Points            []usageHistoryPoint   `json:"points"`
 	ForecastPoints    []usageHistoryPoint   `json:"forecast_points,omitempty"`
+	LifetimeAverage   *usageLifetimeAverage `json:"lifetime_average,omitempty"`
 	Sessions          []usageHistorySession `json:"sessions,omitempty"`
 	SessionsTruncated bool                  `json:"sessions_truncated,omitempty"`
 	Stale             bool                  `json:"stale"`

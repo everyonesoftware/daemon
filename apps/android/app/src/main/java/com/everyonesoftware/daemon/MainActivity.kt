@@ -565,8 +565,12 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
  Action("Update password",!state.busy && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty(),settingsTarget("update")) { controller.password(current,next,confirm); current=""; next=""; confirm="" }
 }
 @Composable private fun HistoryView(controller: AgentController,state: AgentState) {
+ if (state.historyProvider == "chatgpt") {
+  AllowanceHistoryView(controller, state)
+  return
+ }
  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-  item { Text(if(state.historyProvider=="brave") "Search usage history" else "Allowance history",style=MaterialTheme.typography.titleLarge); Row { listOf("24h","week","period").forEach { range -> TextButton(onClick={ controller.history(state.historyProvider,range,state.historyWindow) },enabled=!state.busy) { Text(range) } } }
+  item { Text("Search usage history",style=MaterialTheme.typography.titleLarge); Row { listOf("24h","week","period").forEach { range -> TextButton(onClick={ controller.history("brave",range,state.historyWindow) },enabled=!state.busy) { Text(range) } } }
    state.history?.rows("windows")?.forEach { window -> Action(window.text("label").ifBlank { window.text("id") },!state.busy) { controller.history(state.historyProvider,state.historyRange,window.text("id")) } }
    if(state.history==null) Text(if(state.busy) "Loading history…" else "History unavailable. Choose a range to retry.")
    state.history?.text("warning")?.takeIf { it.isNotBlank() }?.let { Text(it) }

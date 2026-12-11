@@ -8,12 +8,14 @@ const dialog = read('MainWindow.History.cs');
 test('both usage dialogs show the native chart and summary instead of a raw observation list', () => {
   assert.match(dialog, /research \? "Brave Search usage" : "ChatGPT usage"/);
   assert.match(dialog, /new UsageHistoryPlot\(/);
-  for (const copy of ['% left', 'Resets in ', 'projected at reset', 'Daily budget:', 'Recent average']) {
+  for (const copy of ['% left', 'Resets in ', 'May run out in about ', 'Lifetime average', '% / day']) {
     assert.ok(dialog.includes(copy), copy);
   }
   assert.doesNotMatch(dialog, /TakeLast\(200\)|Recorded observations · local time/);
   assert.match(dialog, /MaxWidth = 944/);
   assert.match(dialog, /windows\.Items\.Count > 1 \? Visibility\.Visible : Visibility\.Collapsed/);
+  assert.match(dialog, /Children = \{ windows, display \}/);
+  assert.doesNotMatch(dialog, /new Expander|Forecast details|Daily budget|Covered-history pace|Last hour:|Forecast: /);
 });
 
 test('usage history blocks the workspace without covering the native title bar', () => {
@@ -32,7 +34,7 @@ test('history range opens below a persistent header button', () => {
   assert.match(dialog, /var rangeMenu = new MenuFlyout\s*\{[^}]*Placement = FlyoutPlacementMode\.BottomEdgeAlignedLeft/);
   assert.match(dialog, /HistoryRow\(heading, range, close\)/);
   assert.doesNotMatch(dialog, /range\.Visibility|range\.Opacity/);
-  assert.match(dialog, /if \(rangeMenu\.IsOpen\) rangeMenu\.Hide\(\);\s*else if \(info\.IsExpanded\)/);
+  assert.match(dialog, /if \(rangeMenu\.IsOpen\) rangeMenu\.Hide\(\);\s*else Dismiss\(\)/);
 });
 
 test('range menu keeps the three choices and updates the button and request on selection', () => {
@@ -67,6 +69,10 @@ test('plot distinguishes history, reset markers and predictions with keyboard an
   for (const key of ['Left', 'Right', 'Home', 'End']) assert.ok(plot.includes(`VirtualKey.${key}`), key);
   assert.match(plot, /PointerMoved \+=/);
   assert.match(plot, /Tapped \+=/);
+  assert.match(plot, /Projected · Lifetime average/);
+  assert.match(plot, /forecast\.Since/);
+  assert.match(plot, /DrawLine\(Pixel\(from\), Pixel\(to\), Accent, 2, \[1, 5\]\)/);
+  assert.match(plot, /DrawLine\(a, b, Accent, 2, \[8, 6\]\)/);
 });
 
 test('an open dialog refreshes without a loading flash and stops when closed', () => {
@@ -82,7 +88,7 @@ test('the Now guide uses the same snapshot as recorded history, including after 
   assert.match(plot, /double now = X\(model\.Now\);/);
   assert.match(plot, /Guide\(now, Ink, \[\]\);\s*Mark\("Now", now,/);
   assert.match(dialog, /UsageHistoryChart\.Create\(result, rangeId, DateTimeOffset\.UtcNow\.ToUnixTimeSeconds\(\)\)/);
-  assert.match(dialog, /cached\["stale"\] = true;[\s\S]*RenderHistory\(display, detail, UsageHistoryChart\.Create\(cached, rangeId, DateTimeOffset\.UtcNow\.ToUnixTimeSeconds\(\)\)/);
+  assert.match(dialog, /cached\["stale"\] = true;[\s\S]*RenderHistory\(display, UsageHistoryChart\.Create\(cached, rangeId, DateTimeOffset\.UtcNow\.ToUnixTimeSeconds\(\)\)/);
 });
 
 test('isolated observations have a visible inspection target', () => {

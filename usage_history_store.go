@@ -10,14 +10,25 @@ import (
 var errUsageHistoryUnavailable = errors.New("Usage history storage is unavailable.")
 
 func migrateUsageHistory(db *sql.DB) error {
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS usage_observations (
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS usage_observations (
  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  profile_id TEXT NOT NULL, connection_id TEXT NOT NULL, identity_key TEXT NOT NULL,
  window_id TEXT NOT NULL, label TEXT NOT NULL, minutes INTEGER NOT NULL,
  at INTEGER NOT NULL, remaining REAL NOT NULL CHECK(remaining>=0 AND remaining<=100), reset_at INTEGER NOT NULL,
  PRIMARY KEY(user_id,profile_id,connection_id,identity_key,window_id,at));
  CREATE INDEX IF NOT EXISTS usage_observations_retention ON usage_observations(at);`)
-	return err
+	if err != nil {
+		return err
+	}
+	if err = migrateUsageLifetime(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *usageService) recordHistory(ctx context.Context, entry *usageSession) error {
@@ -33,7 +44,14 @@ func (s *usageService) recordHistory(ctx context.Context, entry *usageSession) e
 	}
 	defer tx.Rollback()
 	for _, w := range entry.view.Snapshot.Windows {
-		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO usage_observations(user_id,profile_id,connection_id,identity_key,window_id,label,minutes,at,remaining,reset_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey, w.ID, w.Label, w.WindowMinutes, entry.view.Snapshot.FetchedAt, 100-w.UsedPercent, w.ResetAt)
+		key := []any{entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey, w.ID}
+		p := lifetimeSample{at: entry.view.Snapshot.FetchedAt, balance: 100 - w.UsedPercent, minutes: w.WindowMinutes, reset: w.ResetAt}
+		// Advance the checkpoint first so the raw insert trigger queues only
+		// observations the lifetime recorder has not already handled.
+		if err = recordUsageLifetime(ctx, tx, key, p); err != nil {
+			return errUsageHistoryUnavailable
+		}
+		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO usage_observations(user_id,profile_id,connection_id,identity_key,window_id,label,minutes,at,remaining,reset_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey, w.ID, w.Label, p.minutes, p.at, p.balance, p.reset)
 		if err != nil {
 			return errUsageHistoryUnavailable
 		}
@@ -104,6 +122,9 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 	h.RemainingPercent = &remaining
 	if h.ResetAt > 0 && minutes > 0 {
 		h.PeriodStart = h.ResetAt - minutes*60
+	}
+	if h.LifetimeAverage, err = readUsageLifetime(s.accounts.db, args, minutes); err != nil {
+		return h, errUsageHistoryUnavailable
 	}
 	if err = s.accounts.db.QueryRow(`SELECT MIN(at) FROM usage_observations WHERE `+scope+` AND window_id=?`, args...).Scan(&h.TrackingStartedAt); err != nil {
 		return h, errUsageHistoryUnavailable

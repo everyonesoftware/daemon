@@ -112,10 +112,11 @@ public sealed class UsageHistoryChartTests
     }
 
     [Fact]
-    public void ProjectionUsesCompatibleRawCoverageAcrossResetsButNotGapsOrDelayedWallTime()
+    public void ProjectionUsesServerLifetimeSlopeIndependentlyOfRangeAndLegacySamples()
     {
         const string data = """
             {"provider":"chatgpt","observed_at":1999900,"remaining_percent":60,"reset_at":2001000,
+             "lifetime_average":{"percent_per_day":4320,"since":1000000,"covered_seconds":10000},
              "points":[{"at":1999900,"remaining_percent":60}],"forecast_points":[
               {"at":1999100,"remaining_percent":80,"window_minutes":60,"reset_at":1999400},
               {"at":1999200,"remaining_percent":70,"window_minutes":60,"reset_at":1999400},
@@ -126,15 +127,13 @@ public sealed class UsageHistoryChartTests
             ]}
             """;
         var chart = Create(data);
-        var forecast = Assert.IsType<UsageChartForecast>(chart.Forecast);
+        var forecast = Assert.IsType<UsageLifetimeForecast>(chart.Forecast);
 
         Assert.Equal(forecast, Create(data, "week").Forecast);
-        Assert.Equal(200, forecast.Seconds);
-        Assert.Equal(400, forecast.Lookback);
-        Assert.Equal(20, forecast.Consumed);
-        Assert.Equal(1, forecast.ResetCount);
-        Assert.Equal(0.1, forecast.Rate);
-        Assert.Equal(new UsageChartPoint(Now + 600, 0), forecast.End);
+        Assert.Equal(1_000_000L, forecast.Since);
+        Assert.Equal(10_000L, forecast.CoveredSeconds);
+        Assert.Equal(0.05, forecast.Rate);
+        Assert.Equal(new UsageChartPoint(Now + 1000, 10), forecast.End);
         Assert.Empty(chart.Milestones);
         Assert.Null(chart.HourlyForecast);
         Assert.Equal(5184, chart.DailyBudget);
@@ -142,41 +141,52 @@ public sealed class UsageHistoryChartTests
         Assert.False(chart.Outdated);
     }
 
+    [Fact]
+    public void LegacySamplesNeverSupplyTheLifetimeProjection()
+    {
+        var chart = Create("""
+            {"provider":"chatgpt","observed_at":2000000,"reset_at":2001000,"remaining_percent":60,
+             "forecast_points":[{"at":1999900,"remaining_percent":70},{"at":2000000,"remaining_percent":60}]}
+            """);
+        Assert.Null(chart.Forecast);
+    }
+
     [Theory]
     [InlineData(180, false, true)]
     [InlineData(181, false, false)]
     [InlineData(0, true, false)]
+    [InlineData(-6, false, false)]
     public void FreshnessIsInclusiveAndStaleHistoryRemainsInspectable(long age, bool stale, bool fresh)
     {
         var chart = Create($$"""
             {"provider":"chatgpt","observed_at":{{Now-age}},"stale":{{(stale ? "true" : "false")}},
-             "reset_at":2001000,"remaining_percent":60,"points":[
-              {"at":{{Now-age-100}},"remaining_percent":70,"reset_at":2001000},
-              {"at":{{Now-age}},"remaining_percent":60,"reset_at":2001000}
+             "reset_at":2001000,"remaining_percent":60,
+             "lifetime_average":{"percent_per_day":8640,"since":1000000,"covered_seconds":10000},"points":[
+              {"at":{{Math.Min(Now, Now-age)-100}},"remaining_percent":70,"reset_at":2001000},
+              {"at":{{Math.Min(Now, Now-age)}},"remaining_percent":60,"reset_at":2001000}
             ]}
             """);
 
-        Assert.Equal(age, chart.ReadingAge);
-        Assert.Equal(!fresh, chart.Outdated);
+        Assert.Equal(Math.Max(0, age), chart.ReadingAge);
+        Assert.Equal(!fresh && age >= 0, chart.Outdated);
         Assert.Equal(fresh, chart.DailyBudget.HasValue);
         Assert.Equal(2, Assert.Single(chart.Segments).Length);
         Assert.Equal(fresh, chart.Forecast is not null);
-        Assert.Equal(fresh ? "" : "Latest allowance reading is out of date.", chart.ForecastReason);
     }
 
     [Fact]
-    public void LedgerUsesExactCutoffBalancesAndCountsObservedIdleThroughNow()
+    public void LedgerProjectsToZeroUsingLifetimeSlopeAndRetainsLegacyHourEvidence()
     {
         var chart = Create("""
             {"provider":"brave","observed_at":2000000,"reset_at":2100000,"remaining_percent":10,
+             "lifetime_average":{"percent_per_day":172.8,"since":1000000,"covered_seconds":10000},
              "points":[{"at":1990000,"remaining_percent":100},{"at":2000000,"remaining_percent":10}],
              "forecast_points":[{"at":1990000,"remaining_percent":30},{"at":1996400,"remaining_percent":10}]}
             """);
 
-        var daily = Assert.IsType<UsageChartForecast>(chart.Forecast);
-        Assert.Equal(10_000, daily.Seconds);
-        Assert.Equal(20, daily.Consumed);
-        Assert.Equal(new UsageChartPoint(Now + 5000, 0), daily.End);
+        Assert.NotNull(chart.Forecast);
+        Assert.Equal(Now + 5000, chart.Forecast.End.At, precision: 8);
+        Assert.Equal(0, chart.Forecast.End.Remaining);
         var hourly = Assert.IsType<UsageChartForecast>(chart.HourlyForecast);
         Assert.Equal(3_600, hourly.Seconds);
         Assert.Equal(0, hourly.Consumed);
@@ -191,29 +201,47 @@ public sealed class UsageHistoryChartTests
              "forecast_points":[{"at":1990000,"remaining_percent":100},{"at":1996400,"remaining_percent":100},
                                {"at":1996401,"remaining_percent":90},{"at":2000000,"remaining_percent":90}]}
             """)!, "24h", Now + 2);
-        Assert.Equal(10_000, Assert.IsType<UsageChartForecast>(chart.Forecast).Seconds);
+        Assert.Null(chart.Forecast);
         Assert.Equal(10, Assert.IsType<UsageChartForecast>(chart.HourlyForecast).Consumed);
     }
 
     [Fact]
-    public void FreshReadingWithoutCompatibleEvidenceOrFutureResetDoesNotProject()
+    public void LifetimeSlopeUsesTheFreshSnapshotEvenWhenDisplayPointsLag()
     {
         const string data = """
             {"provider":"chatgpt","observed_at":2000000,"reset_at":2001000,"remaining_percent":60,
-             "points":[{"at":1999900,"remaining_percent":70},{"at":2000000,"remaining_percent":60}],
-             "forecast_points":[]}
+             "lifetime_average":{"percent_per_day":0,"since":1000000,"covered_seconds":10000},
+             "points":[{"at":1999600,"remaining_percent":70},{"at":1999700,"remaining_percent":65}]}
             """;
         var chart = Create(data);
-        Assert.Null(chart.Forecast);
+        Assert.Equal(new UsageChartPoint(chart.ResetAt, 60), chart.Forecast?.End);
         Assert.Equal(5184, chart.DailyBudget);
 
-        chart = Create(data.Replace("[]", "[{\"at\":2000000,\"remaining_percent\":59}]"));
+        chart = Create(data.Replace("\"remaining_percent\":60,", "\"remaining_percent\":null,"));
         Assert.Null(chart.Forecast);
-        Assert.Contains("has changed", chart.ForecastReason);
 
         chart = Create(data.Replace("2001000", "2000000"));
         Assert.Null(chart.Forecast);
         Assert.Null(chart.DailyBudget);
+    }
+
+    [Theory]
+    [InlineData("{\"percent_per_day\":-1,\"since\":1000000,\"covered_seconds\":10000}")]
+    [InlineData("{\"percent_per_day\":1e309,\"since\":1000000,\"covered_seconds\":10000}")]
+    [InlineData("{\"percent_per_day\":\"10\",\"since\":1000000,\"covered_seconds\":10000}")]
+    [InlineData("{\"percent_per_day\":10,\"since\":0,\"covered_seconds\":10000}")]
+    [InlineData("{\"percent_per_day\":10,\"since\":2000001,\"covered_seconds\":10000}")]
+    [InlineData("{\"percent_per_day\":10,\"since\":1000000,\"covered_seconds\":0}")]
+    [InlineData("{\"percent_per_day\":10,\"since\":1000000,\"covered_seconds\":10.5}")]
+    [InlineData("null")]
+    public void InvalidLifetimeEvidenceDoesNotUseLegacySlope(string average)
+    {
+        var chart = Create($$"""
+            {"provider":"chatgpt","observed_at":2000000,"reset_at":2001000,"remaining_percent":60,
+             "lifetime_average":{{average}},
+             "points":[{"at":1999900,"remaining_percent":70},{"at":2000000,"remaining_percent":60}]}
+            """);
+        Assert.Null(chart.Forecast);
     }
 
     [Fact]

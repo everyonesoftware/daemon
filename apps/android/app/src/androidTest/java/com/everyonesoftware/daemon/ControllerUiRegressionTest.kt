@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 
 class ControllerUiRegressionTest {
  @get:Rule val compose=createAndroidComposeRule<ComponentActivity>()
- private inner class Fixture(val pending: Boolean=false, val resets: Boolean=false, val failConsume: Boolean=false, edgeToEdgeChat: Boolean=false, search: Boolean=false, history: Boolean=false) : Closeable {
+ private inner class Fixture(val pending: Boolean=false, val resets: Boolean=false, val failConsume: Boolean=false, edgeToEdgeChat: Boolean=false, search: Boolean=false, history: Boolean=false, allowance: Boolean=false) : Closeable {
   val requests=CopyOnWriteArrayList<RecordedRequest>()
   val actionPosts get()=requests.filter { it.method=="POST" && it.path!="/api/auth/login" }
   private val searchFinished=CountDownLatch(1)
@@ -41,9 +41,16 @@ class ControllerUiRegressionTest {
      "/api/auth/login", "/api/auth/me" -> "{\"id\":\"user\",\"username\":\"fixture\"}"
      "/api/conversations" -> if(history) """{"conversations":[{"id":"a","title":"Sage garden"},{"id":"b","title":"Weekend plans"}]}""" else """{"conversations":[]}"""
      "/api/models" -> "{\"models\":[{\"id\":\"model\"}]}"
-     "/api/auth/status" -> "{\"connected\":false}"
+     "/api/auth/status" -> if(allowance) """{"connected":true,"plan_usage_enabled":true}""" else "{\"connected\":false}"
      "/api/auth/profiles" -> "{\"active_profile_id\":\"${if(pending) "" else "profile_abcdefghijklmnopqrstuv"}\",\"profiles\":[{\"id\":\"profile_abcdefghijklmnopqrstuv\",\"label\":\"Saved account\",\"registration_pending\":$pending}]}"
      "/api/usage/status" -> if(resets) status else """{"profile_id":"$profile","connection_id":"connection"}"""
+     "/api/usage/history" -> {
+      if(!allowance) return MockResponse().setResponseCode(404)
+      val now=java.time.Instant.now().epochSecond
+      val reset=now+7200
+      val window=r.requestUrl!!.queryParameter("window_id").takeUnless { it.isNullOrBlank() } ?: "primary"
+      """{"provider":"chatgpt","scope":"$profile","window_id":"$window","windows":[{"id":"primary","label":"5-hour window"},{"id":"secondary","label":"Weekly window"}],"observed_at":$now,"period_start":${now-86400},"remaining_percent":40,"reset_at":$reset,"stale":false,"gap_seconds":180,"lifetime_average":{"percent_per_day":600,"since":${now-86400},"covered_seconds":3600},"points":[{"at":${now-3600},"remaining_percent":50,"reset_at":$reset},{"at":$now,"remaining_percent":40,"reset_at":$reset}]}"""
+     }
      "/api/usage/resets/consume" -> if(failConsume) return MockResponse().setResponseCode(503).setBody("""{"error":"Could not verify the reset."}""") else
       """{"outcome":"reset","status":{"profile_id":"$profile","connection_id":"connection","state":"connected","available":true,"resets":{"available_count":0,"expirations":[],"details_complete":true,"history":[{"kind":"used","at":1796000000},{"kind":"expired","at":1795050000}]}}}"""
      "/api/research/settings" -> """{"settings":{"revision":"current-revision","configured":true,"budget":{"enabled":true,"maximum":123,"period":"month","timezone":"America/Los_Angeles"}}}"""
@@ -84,6 +91,29 @@ class ControllerUiRegressionTest {
    compose.waitUntil(10000) { !controller.state.value.busy }
   }
   override fun close() { searchFinished.countDown(); compose.runOnUiThread { controller.close() }; server.close() }
+ }
+ @Test fun allowanceHistoryRendersLifetimeRateInspectsExactReadingsAndPreservesSelectors() {
+  Fixture(allowance=true).use { f ->
+   compose.onNodeWithText("ChatGPT Connection").performClick()
+   f.click("View usage history")
+   compose.onNodeWithText("Lifetime average · 600% / day").assertIsDisplayed()
+   compose.onNodeWithText("40%").assertIsDisplayed()
+   compose.onNodeWithText("Forecast").assertDoesNotExist()
+   // The point one hour before Now is ~60% across the 24h plot, at the 50% grid line.
+   compose.onNodeWithTag("allowance-chart").performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.60f, height * 0.50f)) }
+   compose.onNodeWithText("50% remaining").assertIsDisplayed()
+   compose.onNodeWithContentDescription("Clear selected point").performClick()
+   compose.onNodeWithText("50% remaining").assertDoesNotExist()
+   compose.onNodeWithText("24 hours").performClick()
+   compose.onNodeWithText("1 week").performClick()
+   compose.waitUntil(10000) { !f.controller.state.value.busy }
+   compose.onNodeWithText("5-hour window").performClick()
+   compose.onNodeWithText("Weekly window").performClick()
+   compose.waitUntil(10000) { !f.controller.state.value.busy }
+   val history=f.requests.filter { it.requestUrl!!.encodedPath=="/api/usage/history" }.map { it.requestUrl!! }
+   assertEquals(listOf("24h", "week", "week"),history.map { it.queryParameter("range") })
+   assertEquals(listOf("", "primary", "secondary"),history.map { it.queryParameter("window_id") })
+  }
  }
  @Test fun inlineSearchScopeSelectionDoesNotApproveUntilPrimaryAction() {
   Fixture(search=true).use { f ->

@@ -30,7 +30,12 @@ var errResearchBudgetExhausted = errors.New("Daemon's Brave Search request cap h
 var errResearchBudgetUnavailable = errors.New("Brave Search request tracking is unavailable. No new search can start until tracking is available again.")
 
 func migrateResearchBudget(db *sql.DB) error {
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS research_budget (
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS research_budget (
  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
  enabled INTEGER NOT NULL, maximum INTEGER NOT NULL, period TEXT NOT NULL,
  timezone TEXT NOT NULL, revision TEXT NOT NULL, tracking_started_at TEXT NOT NULL);
@@ -38,7 +43,13 @@ func migrateResearchBudget(db *sql.DB) error {
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  started_ns INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('reserved','used')));
  CREATE INDEX IF NOT EXISTS research_budget_events_owner_time ON research_budget_events(user_id,started_ns)`)
-	return err
+	if err != nil {
+		return err
+	}
+	if err := migrateResearchLifetime(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 func ensureResearchBudget(tx *sql.Tx, userID string, now time.Time) error {
 	_, err := tx.Exec(`INSERT INTO research_budget(user_id,enabled,maximum,period,timezone,revision,tracking_started_at) VALUES(?,0,1000,'month','UTC',?,?) ON CONFLICT(user_id) DO NOTHING`, userID, uuid.NewString(), now.UTC().Format(time.RFC3339Nano))

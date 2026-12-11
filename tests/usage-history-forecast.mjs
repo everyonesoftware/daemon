@@ -1,8 +1,8 @@
-// Available-history forecasts against the embedded production model.
+// Lifetime projections and recorded chart geometry against the production model.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import './usage-history-daily.mjs';
+import './usage-history-lifetime.mjs';
 const page = await readFile(new URL('../page.go', import.meta.url), 'utf8');
 const source = page.split('// BEGIN usage history model')[1].split('// END usage history model')[0];
 const env = vm.createContext({});
@@ -16,46 +16,37 @@ const fixture = (hours, used, remaining = 31) => ({
   }))
 });
 const short = fixture(6,2);
-const model = env.model(short,'24h',now);
-assert.equal(model.forecast.seconds,6*3600,'Use the actual available duration instead of requiring 24 hours');
-assert.equal(model.forecast.rate,2/(6*3600),'Average includes the entire observed interval');
-assert.equal(model.forecast.end.at,short.reset_at);
-assert.ok(Math.abs(model.forecast.end.remaining_percent-7.8)<1e-9);
-console.log('PASS available six-hour average projects remaining allowance through reset');
-assert.ok(Math.abs(model.dailyBudget-31/2.9)<1e-9,'Daily budget comes from allowance and reset, independently of the forecast');
-assert.equal(env.model({...short,points:[]},'24h',now).dailyBudget,model.dailyBudget,'A budget is useful even before there are enough observations to measure a rate');
-for (const change of [{remaining_percent:null},{remaining_percent:NaN},{reset_at:now},{stale:true}]) {
-  assert.equal(env.model({...short,...change},'24h',now).dailyBudget,null,'Do not suggest a current budget from invalid or stale allowance');
+const lifetime = {percent_per_day:4, since:now-14*86400, covered_seconds:8*86400};
+const lifetimeData = {...short, forecast_points:short.points, lifetime_average:lifetime};
+for (const range of ['24h','week','period']) {
+  const result = env.model(lifetimeData,range,now);
+  assert.equal(result.forecast.rate,4/86400,'Only the server lifetime average drives the projection, even with conflicting recent observations');
+  assert.equal(result.forecast.since,lifetime.since);
+  assert.equal(result.forecast.end.at,short.reset_at);
+  assert.ok(Math.abs(result.forecast.end.remaining_percent-19.4)<1e-9);
 }
-console.log('PASS daily budget remains useful without history and rejects stale or invalid allowance');
+assert.equal(env.model({...lifetimeData,lifetime_average:undefined},'24h',now).forecast,null,'Old recent forecast evidence is not a fallback');
+const model = env.model(lifetimeData,'24h',now);
+console.log('PASS server lifetime pace takes precedence across all ranges');
 for (const age of [61,90,120,180]) {
-  const delayed = env.model(short,'24h',now+age);
+  const delayed = env.model(lifetimeData,'24h',now+age);
   assert.ok(delayed.forecast,'A briefly delayed poll must retain the forecast');
-  assert.equal(delayed.forecast.seconds,model.forecast.seconds,'Unobserved time is not measured idle time');
   assert.equal(delayed.forecast.rate,model.forecast.rate,'Poll timing must not dilute the measured consumption rate');
-  assert.ok(delayed.dailyBudget > 0);
 }
-for (const change of [{stale:true},{observed_at:now-181},{reset_at:now}]) {
-  const unavailable = env.model({...short,...change},'24h',now);
+for (const change of [{stale:true},{observed_at:now-181},{reset_at:now},{remaining_percent:null},{remaining_percent:NaN},{reset_at:Infinity}]) {
+  const unavailable = env.model({...lifetimeData,...change},'24h',now);
   assert.equal(unavailable.forecast,null,'Real staleness, provider errors and resets still disable estimates');
-  assert.equal(unavailable.dailyBudget,null);
 }
 console.log('PASS polling grace retains measured pace without inventing idle observations');
-const bucketed={...short,points:short.points.filter((_,i)=>i%5===0),forecast_points:short.points};
-for(const range of ['24h','week','period']) {
-  const result=env.model(bucketed,range,now);
-  assert.equal(result.forecast?.seconds,6*3600,'Display downsampling must not introduce gaps into the forecast evidence');
-  assert.equal(result.forecast.rate,model.forecast.rate,'Changing the visible range must not change the forecast');
-}
-assert.equal(env.model({...bucketed,forecast_points:[]},'week',now).forecast,null,'An explicitly empty forecast series must not fall back to bucketed history');
-assert.equal(env.model({...short,points:short.points.slice(-1)},'24h',now).forecast,null,'One instantaneous reading cannot measure a consumption rate');
-assert.equal(env.model({...short,observed_at:now-30,points:[{...short.points.at(-1),at:now-30}]},'24h',now).forecast,null,'Time since a single fresh reading is not a measured consumption interval');
-assert.equal(env.model({...short,points:short.points.slice(-2)},'24h',now).forecast.seconds,60,'Even one minute of measured history supports an estimate');
+const bucketed={...lifetimeData,points:short.points.filter((_,i)=>i%5===0),forecast_points:[]};
+assert.equal(env.model(bucketed,'week',now).forecast.rate,model.forecast.rate,'Chart downsampling and empty compatibility points cannot affect lifetime pace');
+assert.equal(env.model({...lifetimeData,points:short.points.slice(-1)},'24h',now).forecast.rate,model.forecast.rate,'One displayed observation is sufficient when the server has measured lifetime evidence');
+assert.equal(env.model({...lifetimeData,lifetime_average:{...lifetime,covered_seconds:60}},'24h',now).forecast.rate,model.forecast.rate,'One minute of actual lifetime coverage supports a projection');
 console.log('PASS forecast evidence is independent of graph range and bucketed gaps');
 vm.runInContext('this.trend = typeof usageHistoryTrend === "function" ? usageHistoryTrend : null;',env);
 assert.equal(typeof env.trend,'function','Display history needs time-window smoothing, not just rounded individual steps');
 const stairs=Array.from({length:121},(_,i)=>({at:now-7200+i*60,remaining_percent:80-Math.floor(i/10)}));
-const stairsBefore=JSON.stringify(stairs), forecastBefore=JSON.stringify(env.model({...short,points:stairs,remaining_percent:68},'24h',now));
+const stairsBefore=JSON.stringify(stairs), forecastBefore=JSON.stringify(env.model({...lifetimeData,points:stairs,remaining_percent:68},'24h',now));
 const trend=env.trend(stairs);
 assert.ok(trend.length<stairs.length/2,'Render fewer time-based trend knots than minute samples');
 assert.deepEqual(JSON.parse(JSON.stringify(trend[0])),stairs[0],'Keep the first exact balance');
@@ -63,7 +54,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(trend.at(-1))),stairs.at(-1),'Finish 
 assert.ok(trend.some(p=>p.remaining_percent%1!==0),'Average across the quantized percentage steps');
 for(let i=1;i<trend.length;i++)assert.ok(trend[i].remaining_percent<=trend[i-1].remaining_percent,'Smoothed balances never increase or overshoot');
 assert.equal(JSON.stringify(stairs),stairsBefore,'Display smoothing leaves exact readings untouched');
-assert.equal(JSON.stringify(env.model({...short,points:stairs,remaining_percent:68},'24h',now)),forecastBefore,'Smoothing cannot alter forecasts, milestones or inspection samples');
+assert.equal(JSON.stringify(env.model({...lifetimeData,points:stairs,remaining_percent:68},'24h',now)),forecastBefore,'Smoothing cannot alter forecasts, milestones or inspection samples');
 const linear=[{at:1000,remaining_percent:90},{at:2800,remaining_percent:60}];
 const denseLinear=Array.from({length:31},(_,i)=>({at:1000+i*60,remaining_percent:90-i}));
 assert.deepEqual(JSON.parse(JSON.stringify(env.trend(linear))),JSON.parse(JSON.stringify(env.trend(denseLinear))),'Time weighting must not depend on polling density');
@@ -73,7 +64,7 @@ assert.equal(env.trend([]).length,0);
 assert.equal(env.trend(stairs.slice(0,1))[0].remaining_percent,80);
 console.log('PASS time-window trend averages steps without changing raw evidence or current balance');
 const ledgerPoints=[{at:now-3600,remaining_percent:100},{at:now-1800,remaining_percent:80},{at:now,remaining_percent:80}];
-const ledgerData={...short,provider:'brave',gap_seconds:0,points:ledgerPoints,remaining_percent:80};
+const ledgerData={...lifetimeData,provider:'brave',gap_seconds:0,points:ledgerPoints,remaining_percent:80};
 const ledgerBefore=JSON.stringify(env.model(ledgerData,'24h',now));
 const ledgerTrend=env.trend(ledgerPoints,true);
 assert.equal(ledgerTrend.find(p=>p.at===now-2700).remaining_percent,100,'Brave smoothing averages held ledger balances, not a decline across an idle interval');
