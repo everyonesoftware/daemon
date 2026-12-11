@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.coroutines.flow.first
 
 internal enum class SettingsPage(val label: String, val icon: ImageVector, val tag: String) {
  Themes("Themes", Icons.Default.Palette, "themes"),
@@ -58,6 +59,13 @@ private val settingsGroups = listOf(
  val appearance = LocalDaemonAppearance.current.current
  val update = updates?.state?.collectAsState()?.value
  val colors = MaterialTheme.colorScheme
+
+ LaunchedEffect(returnFocus) {
+  val page = returnFocus ?: return@LaunchedEffect
+  val groupIndex = settingsGroups.indexOfFirst { (_, pages) -> page in pages }
+  val visible = snapshotFlow { listState.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+  if (visible.none { it.index == groupIndex }) listState.scrollToItem(groupIndex)
+ }
 
  LazyColumn(Modifier.fillMaxSize().testTag("settings-scroll"), state = listState,
   contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 20.dp),
@@ -118,8 +126,8 @@ internal fun chatGPTStatusLabel(state: AgentState): String = state.status?.let {
   .replace('_', ' ').replaceFirstChar { it.uppercase() }
 } ?: if (state.busy) "Loading…" else "Status unavailable"
 
-@Composable internal fun SettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
- Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+@Composable internal fun SettingsGroup(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+ Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
   if (title != null) Text(title, Modifier.padding(start = 12.dp).semantics { heading() },
    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
   Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -159,8 +167,8 @@ internal fun chatGPTStatusLabel(state: AgentState): String = state.status?.let {
  }
 }
 
-@Composable internal fun SettingsCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
- SettingsGroup(title) {
+@Composable internal fun SettingsCard(title: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+ SettingsGroup(title, modifier) {
   Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
  }
 }

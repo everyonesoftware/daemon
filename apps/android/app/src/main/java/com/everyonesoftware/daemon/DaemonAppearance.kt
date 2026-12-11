@@ -107,8 +107,9 @@ internal val LocalDaemonAppearance = staticCompositionLocalOf<DaemonAppearance> 
  Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
   for (theme in appearance.themes) {
    val checked = theme == selected
-   Surface(shape = MaterialTheme.shapes.small, color = if (checked) selected.selection else selected.surface,
-    contentColor = selected.text, border = BorderStroke(1.dp, if (checked) selected.accent else selected.border)) {
+   val targetId = if (checked && LocalSettingsSearchTarget.current?.id == "current") "current" else "theme-${theme.id}"
+   Surface(modifier = settingsTarget(targetId), shape = MaterialTheme.shapes.small, color = if (checked) selected.selection else selected.surface,
+    contentColor = selected.text, border = BorderStroke(1.dp, if (checked || LocalSettingsSearchTarget.current?.id == targetId) selected.accent else selected.border)) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("theme-${theme.id}")
      .selectable(checked, role = Role.RadioButton, onClick = { appearance.select(theme) }).padding(horizontal = 12.dp, vertical = 6.dp),
      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

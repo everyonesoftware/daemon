@@ -76,13 +76,13 @@ class MainActivity: ComponentActivity() {
   Text("Daemon",style=style)
  }
 }
-@Composable private fun Field(label: String,value: String,change: (String)->Unit,secret: Boolean=false,tag: String="",enabled: Boolean=true) {
- OutlinedTextField(value,change,label={ Text(label) },modifier=Modifier.fillMaxWidth().testTag(tag),enabled=enabled,visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None,singleLine=true,colors=daemonFieldColors())
+@Composable private fun Field(label: String,value: String,change: (String)->Unit,secret: Boolean=false,tag: String="",enabled: Boolean=true,modifier: Modifier=Modifier) {
+ OutlinedTextField(value,change,label={ Text(label) },modifier=modifier.fillMaxWidth().then(if(tag.isNotEmpty()) Modifier.testTag(tag) else Modifier),enabled=enabled,visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None,singleLine=true,colors=daemonFieldColors())
 }
-@Composable private fun Action(label: String,enabled: Boolean=true,click: ()->Unit) { OutlinedButton(onClick=click,enabled=enabled) { Text(label) } }
-@Composable private fun Disclosure(title: String,onOpen: ()->Unit={},content: @Composable ()->Unit) {
+@Composable private fun Action(label: String,enabled: Boolean=true,modifier: Modifier=Modifier,click: ()->Unit) { OutlinedButton(onClick=click,enabled=enabled,modifier=modifier) { Text(label) } }
+@Composable private fun Disclosure(title: String,onOpen: ()->Unit={},modifier: Modifier=Modifier,content: @Composable ()->Unit) {
  var open by remember { mutableStateOf(false) }
- TextButton(onClick={ open=!open; if(open) onOpen() }) { Text((if(open) "▾ " else "› ")+title) }
+ TextButton(onClick={ open=!open; if(open) onOpen() },modifier=modifier) { Text((if(open) "▾ " else "› ")+title) }
  if(open) content()
 }
 @Composable fun AgentApp(controller: AgentController,updates: UpdateManager?=null) {
@@ -99,10 +99,41 @@ class MainActivity: ComponentActivity() {
  var page by if (inSettings) rememberSaveable { mutableStateOf<SettingsPage?>(null) } else remember { mutableStateOf<SettingsPage?>(null) }
  var returnFocus by if (inSettings) remember { mutableStateOf<SettingsPage?>(null) } else remember { mutableStateOf<SettingsPage?>(null) }
  var confirmSignOut by remember { mutableStateOf(false) }
+ val settingsRoot = state.screen == "settings" && page == null
+ var settingsSearchOpen by remember(settingsRoot) { mutableStateOf(false) }
+ var settingsQuery by remember(settingsRoot) { mutableStateOf(TextFieldValue()) }
+ var settingsEscape by remember(settingsRoot) { mutableStateOf(false) }
+ var settingsTarget by remember(inSettings) { mutableStateOf<SettingsSearchEntry?>(null) }
+ val settingsSearchFocus = remember { FocusRequester() }
+ val focus=LocalFocusManager.current
+ val keyboard=LocalSoftwareKeyboardController.current
+
+ fun closeSettingsSearch(restoreFocus: Boolean) {
+  if (!settingsSearchOpen) return
+  keyboard?.hide()
+  if (!restoreFocus || !settingsSearchFocus.requestFocus()) focus.clearFocus()
+  settingsSearchOpen = false
+  settingsQuery = TextFieldValue()
+  settingsEscape = false
+ }
+ fun openSettingsPage(next: SettingsPage, target: SettingsSearchEntry? = null) {
+  closeSettingsSearch(false)
+  settingsTarget = target
+  if (next == SettingsPage.SignOut) confirmSignOut = true else page = next
+ }
+ val settingsFilter = settingsQuery.text.trim().takeIf { settingsRoot && settingsSearchOpen }.orEmpty()
+ val settingsMatches = if (settingsFilter.isNotEmpty()) {
+  val appearance = LocalDaemonAppearance.current
+  val palette = appearance.current
+  val update = updates?.state?.collectAsState()?.value
+  val entries = remember(state, palette, update) { settingsSearchEntries(state, appearance, update, BuildConfig.VERSION_NAME) }
+  remember(entries, settingsFilter) { searchSettings(entries, settingsFilter) }
+ } else emptyList()
  fun back() {
   when {
    state.screen == "history" && page != null -> controller.navigate("settings")
-   state.screen == "settings" && page != null -> { returnFocus = page; page = null }
+   state.screen == "settings" && page != null -> { returnFocus = page; page = null; settingsTarget = null }
+   settingsRoot && settingsSearchOpen -> closeSettingsSearch(true)
    else -> controller.navigate("chat")
   }
  }
@@ -114,8 +145,6 @@ class MainActivity: ComponentActivity() {
  var escapePressed by remember { mutableStateOf(false) }
  val searchButtonFocus=remember { FocusRequester() }
  val searchFieldFocus=remember { FocusRequester() }
- val focus=LocalFocusManager.current
- val keyboard=LocalSoftwareKeyboardController.current
  fun dismissSearch(restoreFocus: Boolean) {
   if(!searchOpen) return
   keyboard?.hide()
@@ -187,6 +216,7 @@ class MainActivity: ComponentActivity() {
    state.screen == "chat" -> "Conversations"
    state.screen == "history" && page != null -> "Back to ${page?.label}"
    state.screen == "settings" && page != null -> "Back to Settings"
+   settingsRoot && settingsSearchOpen -> "Close search and return to Settings"
    else -> "Back to chat"
   }) }
   DaemonArtwork(LocalDaemonAppearance.current.current, Modifier.size(26.dp).testTag("daemon-header-icon"))
@@ -196,15 +226,42 @@ class MainActivity: ComponentActivity() {
    IconButton(onClick={ dismissSearch(false); controller.newChat() }) { Icon(Icons.Default.Add,"New conversation") }
    IconButton(onClick={ controller.navigate("settings") }) { Icon(Icons.Default.Settings,"Settings") }
   }
- }; if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) } },containerColor=scheme.background) { padding -> Column(Modifier.padding(padding).fillMaxSize()) {
+  if (settingsRoot) {
+   SettingsSearchToggle(settingsSearchOpen, Modifier.focusRequester(settingsSearchFocus).focusProperties { canFocus = true }) {
+    if (settingsSearchOpen) closeSettingsSearch(true) else settingsSearchOpen = true
+   }
+  }
+ }; if (settingsRoot) SettingsSearchField(settingsSearchOpen, settingsQuery, { settingsQuery = it }) {
+  settingsMatches.firstOrNull()?.entry?.let { openSettingsPage(it.page, it) }
+ }; if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) } },containerColor=scheme.background,
+ modifier=Modifier.onPreviewKeyEvent { event ->
+  if (!settingsRoot || !settingsSearchOpen || event.key != Key.Escape) false
+  else when (event.type) {
+   KeyEventType.KeyDown -> {
+    if (event.nativeKeyEvent.repeatCount == 0) settingsEscape = settingsQuery.composition == null
+    settingsEscape
+   }
+   KeyEventType.KeyUp -> {
+    val dismiss = settingsEscape && settingsQuery.composition == null
+    settingsEscape = false
+    if (dismiss) closeSettingsSearch(true)
+    dismiss
+   }
+   else -> false
+  }
+ }) { padding -> Column(Modifier.padding(padding).fillMaxSize()) {
   if(state.error.isNotEmpty()) Text(state.error,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(12.dp))
   if(state.notice.isNotEmpty()) Text(state.notice,modifier=Modifier.padding(12.dp),style=MaterialTheme.typography.bodySmall)
   when(state.screen) {
    "settings" -> {
     val current = page
-    if (current == null) SettingsOverview(state,updates,checkNotNull(overviewScroll),returnFocus,{ returnFocus = null }) {
-     if (it == SettingsPage.SignOut) confirmSignOut = true else page = it
-    } else key(current) { SettingsView(current,controller,state,updates) { page == SettingsPage.Updates } }
+    if (current == null && settingsFilter.isNotEmpty()) SettingsSearchResults(settingsFilter, settingsMatches) { openSettingsPage(it.page, it) }
+    else if (current == null) SettingsOverview(state,updates,checkNotNull(overviewScroll),returnFocus,{ returnFocus = null }) { openSettingsPage(it) }
+    else key(current) {
+     CompositionLocalProvider(LocalSettingsSearchTarget provides settingsTarget) {
+      SettingsView(current,controller,state,updates) { page == SettingsPage.Updates }
+     }
+    }
     if (confirmSignOut) AlertDialog(onDismissRequest={ confirmSignOut=false },title={ Text("Sign out of Daemon?") },
      text={ Text("Sign out on this device. Saved conversations stay on your server.") },
      confirmButton={ TextButton(onClick={ confirmSignOut=false; controller.signOut() },enabled=!state.busy) { Text("Confirm sign out") } },
@@ -302,15 +359,15 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
     SettingsPage.Themes -> SettingsCard { ThemePicker() }
     SettingsPage.Updates -> UpdatesView(updates,controller,isUpdatesVisible)
     SettingsPage.Connection -> SettingsGroup {
-     SettingsRow("Home server", listOf(state.endpoint,state.user?.text("username").orEmpty()).filter { it.isNotBlank() }.joinToString("\n"))
+     SettingsRow("Home server", listOf(state.endpoint,state.user?.text("username").orEmpty()).filter { it.isNotBlank() }.joinToString("\n"), modifier=settingsTarget("server"))
      SettingsDivider()
-     SettingsRow("Refresh connection", enabled=!state.busy, arrow=false, onClick={ controller.refreshSettings() })
+     SettingsRow("Refresh connection", modifier=settingsTarget("refresh"), enabled=!state.busy, arrow=false, onClick={ controller.refreshSettings() })
      SettingsDivider()
-     SettingsRow("Change server", enabled=!state.busy, onClick={ controller.changeServer() })
+     SettingsRow("Change server", modifier=settingsTarget("change"), enabled=!state.busy, onClick={ controller.changeServer() })
     }
     SettingsPage.ChatGPT -> ChatGPTView(controller,state)
     SettingsPage.Research -> ResearchSettings(controller,state)
-    SettingsPage.Permissions -> SettingsCard("Saved search permissions") { SearchPermissions(controller,state) }
+    SettingsPage.Permissions -> SettingsCard("Saved search permissions",settingsTarget("saved")) { SearchPermissions(controller,state) }
     SettingsPage.Memory -> SettingsCard { MemoryView(controller,state) }
     SettingsPage.Password -> SettingsCard { PasswordView(controller,state) }
     SettingsPage.SignOut -> Unit // Sign out is a confirmation on the overview, not a page.
@@ -326,7 +383,7 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
   grants.isEmpty() -> Text("No saved search permissions.")
   else -> grants.forEach { grant ->
    HorizontalDivider()
-   Column {
+   Column(settingsTarget("grant-${grant.id}")) {
     Text(grant.displayName,style=MaterialTheme.typography.titleSmall)
     if(grant.scope==SearchScope.SESSION) Text("This conversation",style=MaterialTheme.typography.bodySmall)
     OutlinedButton(onClick={ controller.revokeSearchGrant(grant) },enabled=!state.busy,
@@ -334,11 +391,11 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
    }
   }
  }
- Action("Refresh permissions",!state.busy) { controller.refreshPermissions() }
+ Action("Refresh permissions",!state.busy,settingsTarget("refresh")) { controller.refreshPermissions() }
 }
 @Composable private fun UpdatesView(manager: UpdateManager?,controller: AgentController,isUpdatesVisible: () -> Boolean) {
  if(manager==null) {
-  SettingsGroup { SettingsRow("Installed version",value=BuildConfig.VERSION_NAME) }
+  SettingsGroup { SettingsRow("Installed version",modifier=settingsTarget("installed"),value=BuildConfig.VERSION_NAME) }
   return
  }
  val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -362,22 +419,22 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
  val state by manager.state.collectAsState()
  val working=state.phase in setOf("Checking…","Downloading…","Verifying…")
  SettingsGroup {
-  SettingsRow("Installed version",value=BuildConfig.VERSION_NAME)
+  SettingsRow("Installed version",modifier=settingsTarget("installed"),value=BuildConfig.VERSION_NAME)
   SettingsDivider()
-  SettingsRow("Check for updates",summary=state.phase.takeIf { state.offer==null },arrow=false,
+  SettingsRow("Check for updates",summary=state.phase.takeIf { state.offer==null },modifier=settingsTarget("check"),arrow=false,
    enabled=!working && state.phase!="Ready to install",onClick={ manager.check() })
  }
  if(state.offer!=null) SettingsCard {
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Update available",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium); Text("Daemon ${state.offer!!.version}",Modifier.weight(1f),color=MaterialTheme.colorScheme.primary) }
-  Disclosure("What’s new"+(state.notes?.let { " · ${it.count { change -> change.visible }} changes" } ?: ""),{ manager.loadNotes() }) {
+  Row(settingsTarget("offered").fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text("Update available",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium); Text("Daemon ${state.offer!!.version}",Modifier.weight(1f),color=MaterialTheme.colorScheme.primary) }
+  Disclosure("What’s new"+(state.notes?.let { " · ${it.count { change -> change.visible }} changes" } ?: ""),{ manager.loadNotes() },settingsTarget("notes")) {
    if(state.notes==null) { Text(state.notesStatus.ifBlank { "Changelog unavailable" }); if(state.notesStatus!="Loading…") Action("Retry changelog") { manager.loadNotes() } }
    else { val notes=state.notes!!; listOf(false,true).forEach { fixes -> val rows=notes.filter { it.visible && it.fix==fixes }; if(rows.isNotEmpty()) { Text(if(fixes) "Fixes" else "Improvements",color=MaterialTheme.colorScheme.primary); rows.forEach { Text("• ${it.bullet}") } } }; Disclosure("Commit details") { SelectionContainer { Column { Text("${BuildConfig.SOURCE_COMMIT}…${state.offer!!.commit}"); notes.forEach { Text("${it.sha.take(7)} ${it.subject}",style=MaterialTheme.typography.bodySmall) } } } } }
   }
-  if(working) { Text(state.phase); LinearProgressIndicator(progress={ state.progress },modifier=Modifier.fillMaxWidth()); if(state.phase=="Downloading…") Action("Cancel download") { manager.cancelDownload() } }
+  if(working) { Text(state.phase); LinearProgressIndicator(progress={ state.progress },modifier=Modifier.fillMaxWidth()); if(state.phase=="Downloading…") Action("Cancel download",modifier=settingsTarget("cancel")) { manager.cancelDownload() } }
   else if(state.phase=="Ready to install") {
    val wantsInstaller=canInstall
    if(!wantsInstaller) Text("Allow installs from Daemon in Android settings, then return and tap Install update.")
-   Button(enabled=!state.preparingInstall,onClick={
+   Button(enabled=!state.preparingInstall,modifier=settingsTarget("install"),onClick={
     val revision=controller.navigationRevision
 
     manager.install(session,isForeground={
@@ -391,7 +448,7 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
     }
    }) { Text(if(state.preparingInstall) "Preparing…" else if(wantsInstaller) "Install update" else "Open install permission settings") }
   }
-  else Button(onClick={ manager.download() }) { Text("Download update") }
+  else Button(onClick={ manager.download() },modifier=settingsTarget("download")) { Text("Download update") }
  }
  if(state.error.isNotEmpty()) Text(state.error,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(12.dp))
 }
@@ -403,31 +460,39 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
   Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(end=4.dp)) {
    Box(Modifier.weight(1f)) {
     SettingsRow(profiles.firstOrNull { it.text("id")==active }?.profileLabel() ?: "Select active account",
-     summary=chatGPTStatusLabel(state),enabled=!state.busy && profiles.isNotEmpty(),onClick={ select=true })
+     summary=chatGPTStatusLabel(state),modifier=settingsTarget("account"),enabled=!state.busy && profiles.isNotEmpty(),onClick={ select=true })
     DropdownMenu(select,{ select=false }) { profiles.forEach { profile -> DropdownMenuItem(text={ Text(profile.profileLabel()) },onClick={ select=false; if(profile.flag("registration_pending")) controller.startDevice("retry",profile.text("id")) else if(profile.text("id")!=active) { protectedId=profile.text("id"); disconnect=false } }) } }
    }
-   IconButton(onClick={ controller.refreshSettings() },enabled=!state.busy) { Icon(Icons.Default.Refresh,"Refresh ChatGPT status") }
+   IconButton(onClick={ controller.refreshSettings() },enabled=!state.busy,modifier=settingsTarget("refresh")) { Icon(Icons.Default.Refresh,"Refresh ChatGPT status") }
   }
   val authorizations=deviceAuthorizations(state)
   if(authorizations.isNotEmpty() || active.isNotEmpty()) {
    SettingsDivider()
    FlowRow(Modifier.padding(horizontal=4.dp)) {
-    authorizations.forEach { authorization -> TextButton(onClick={ controller.startDevice(authorization.mode,authorization.profile) },enabled=!state.busy && state.profiles!=null && state.deviceLogin==null) { Text(authorization.label) } }
-    if(active.isNotEmpty()) TextButton(onClick={ protectedId=active; disconnect=true },enabled=!state.busy,
+    authorizations.forEachIndexed { index, authorization ->
+     val target = when (authorization.mode) {
+      "add" -> settingsTarget("add")
+      "retry" -> if (authorizations.indexOfFirst { it.mode == "retry" } == index) settingsTarget("resume") else Modifier
+      else -> settingsTarget("connect")
+     }
+     TextButton(onClick={ controller.startDevice(authorization.mode,authorization.profile) },modifier=target,
+      enabled=!state.busy && state.profiles!=null && state.deviceLogin==null) { Text(authorization.label) }
+    }
+    if(active.isNotEmpty()) TextButton(onClick={ protectedId=active; disconnect=true },enabled=!state.busy,modifier=settingsTarget("disconnect"),
      colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("Disconnect") }
    }
   }
   state.deviceLogin?.let { login ->
    SettingsDivider()
-   Column(Modifier.padding(12.dp)) { Text("Enter this code on the OpenAI verification page:"); SelectionContainer { Text(login.text("user_code"),style=MaterialTheme.typography.headlineMedium) }; val context=LocalContext.current; Action("Open verification page") { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(validatedVerificationUrl(login.text("verification_url"))))) }; Action("Cancel sign-in",!state.busy) { controller.cancelDevice() } }
+   Column(settingsTarget("verification").padding(12.dp)) { Text("Enter this code on the OpenAI verification page:"); SelectionContainer { Text(login.text("user_code"),style=MaterialTheme.typography.headlineMedium) }; val context=LocalContext.current; Action("Open verification page") { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(validatedVerificationUrl(login.text("verification_url"))))) }; Action("Cancel sign-in",!state.busy) { controller.cancelDevice() } }
   }
  }
  if(protectedId!=null) AlertDialog(onDismissRequest={ protectedId=null; password="" },title={ Text(if(disconnect) "Disconnect ChatGPT" else "Switch active account") },text={ Column { Text("Enter your Daemon password to confirm."); Field("Daemon password",password,{ password=it },true) } },confirmButton={ TextButton(onClick={ controller.changeProfile(protectedId!!,password,disconnect); protectedId=null; password="" },enabled=password.isNotEmpty() && !state.busy) { Text("Confirm") } },dismissButton={ TextButton(onClick={ protectedId=null; password="" }) { Text("Cancel") } })
  if(active.isNotEmpty()) {
   SettingsCard {
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-   Text("Allowance",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-   IconButton(onClick={ controller.refreshAllowance() },enabled=!state.busy && state.usage?.text("connection_id")?.isNotBlank()==true) { Icon(Icons.Default.Refresh,"Refresh allowance") }
+   Text("Allowance",Modifier.weight(1f).then(settingsTarget("allowance")),style=MaterialTheme.typography.titleMedium)
+   IconButton(onClick={ controller.refreshAllowance() },modifier=settingsTarget("allowance-refresh"),enabled=!state.busy && state.usage?.text("connection_id")?.isNotBlank()==true) { Icon(Icons.Default.Refresh,"Refresh allowance") }
   }
   val snapshot=state.usage?.obj("snapshot"); val windows=snapshot?.rows("windows").orEmpty()
   if(windows.isEmpty()) Text("Allowance unavailable",style=MaterialTheme.typography.bodySmall)
@@ -435,7 +500,7 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
   if(state.usage?.text("error")?.isNotBlank()==true) Text(state.usage.text("error"),color=MaterialTheme.colorScheme.error)
   windows.forEach { window ->
    val remaining=window.number("used_percent")?.takeIf { it in 0.0..100.0 }?.let { 100-it }
-   Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+   Column(settingsTarget("allowance-window-${window.text("id")}"),verticalArrangement=Arrangement.spacedBy(4.dp)) {
     FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
      Text("${remaining?.let { "${it.toInt()}% remaining" } ?: "Remaining unknown"} · ${window.text("label")}",style=MaterialTheme.typography.bodySmall)
      Text(renewalTime(window.number("reset_at"))?.let { "Renews $it" } ?: "Renewal unavailable",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -444,8 +509,8 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
    }
   }
   SettingsDivider()
-  SettingsRow("View usage history",enabled=!state.busy,onClick={ controller.history("chatgpt") })
-  Disclosure("About allowance") { Text("Allowance renews on its own schedule. The expiration dates below are for available resets, not for allowance windows.") }
+  SettingsRow("View usage history",modifier=settingsTarget("usage-history"),enabled=!state.busy,onClick={ controller.history("chatgpt") })
+  Disclosure("About allowance",modifier=settingsTarget("about-allowance")) { Text("Allowance renews on its own schedule. The expiration dates below are for available resets, not for allowance windows.") }
   }
   SettingsCard { ResetsView(controller,state) }
  }
@@ -453,15 +518,15 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
 @Composable private fun ResearchSettings(controller: AgentController,state: AgentState) {
  val settings=state.researchSettings
  var key by remember { mutableStateOf("") }
- SettingsCard("Brave Search") {
+ SettingsCard("Brave Search",settingsTarget("provider")) {
   Text(settings?.text("status")?.takeIf { it.isNotBlank() }?.replace('_',' ')?.replaceFirstChar { it.uppercase() } ?: "Status unavailable",style=MaterialTheme.typography.titleSmall)
   Text("Saving a key does not grant permission to search. Manage saved grants in Settings → Permissions.",style=MaterialTheme.typography.bodySmall)
-  Field("Brave Search API key",key,{ key=it },true)
+  Field("Brave Search API key",key,{ key=it },true,modifier=settingsTarget("key"))
   FlowRow {
-   TextButton(onClick={ controller.researchSetting("verify",key); key="" },enabled=!state.busy && settings!=null && key.isNotBlank()) { Text("Verify and save key") }
+   TextButton(onClick={ controller.researchSetting("verify",key); key="" },modifier=settingsTarget("verify"),enabled=!state.busy && settings!=null && key.isNotBlank()) { Text("Verify and save key") }
    if(settings?.flag("configured")==true) {
-    TextButton(onClick={ controller.testSavedResearchKey() },enabled=!state.busy) { Text("Test saved key") }
-    TextButton(onClick={ controller.researchSetting("remove") },enabled=!state.busy,
+    TextButton(onClick={ controller.testSavedResearchKey() },modifier=settingsTarget("test"),enabled=!state.busy) { Text("Test saved key") }
+    TextButton(onClick={ controller.researchSetting("remove") },modifier=settingsTarget("remove"),enabled=!state.busy,
      colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("Remove key") }
    }
   }
@@ -470,28 +535,34 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
   SettingsCard("Request limit") {
    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
     Text("Limit search requests",Modifier.weight(1f)); Switch(enabled,{ enabled=it },enabled=!state.busy,
-     modifier=Modifier.semantics { contentDescription="Limit search requests" })
+     modifier=settingsTarget("limit").semantics { contentDescription="Limit search requests" })
    }
-   Field("Maximum requests",maximum,{ maximum=it }); FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) { Action(if(period=="month") "Calendar month ✓" else "Calendar month") { period="month" }; Action(if(period=="day") "Day ✓" else "Day") { period="day" } }; Field("Reset timezone",zone,{ zone=it }); Action("Save cap",!state.busy) { controller.budget(enabled,maximum,period,zone) }
+   Field("Maximum requests",maximum,{ maximum=it },modifier=settingsTarget("maximum"))
+   FlowRow(settingsTarget("period"),horizontalArrangement=Arrangement.spacedBy(8.dp)) { Action(if(period=="month") "Calendar month ✓" else "Calendar month") { period="month" }; Action(if(period=="day") "Day ✓" else "Day") { period="day" } }
+   Field("Reset timezone",zone,{ zone=it },modifier=settingsTarget("timezone"))
+   Action("Save cap",!state.busy,settingsTarget("save-cap")) { controller.budget(enabled,maximum,period,zone) }
   }
  }
- SettingsGroup { SettingsRow("View search usage history",enabled=!state.busy,onClick={ controller.history("brave") }) }
+ SettingsGroup { SettingsRow("View search usage history",modifier=settingsTarget("usage-history"),enabled=!state.busy,onClick={ controller.history("brave") }) }
 }
 @Composable private fun MemoryView(controller: AgentController,state: AgentState) {
  val memory=state.memory
- Row(verticalAlignment=Alignment.CenterVertically) { Switch(memory?.flag("enabled") ?: false,{ controller.memoryEnabled(it) },enabled=!state.busy && memory!=null); Text("Include saved memory in new chats",Modifier.weight(1f)) }
+ Row(settingsTarget("include"),verticalAlignment=Alignment.CenterVertically) { Switch(memory?.flag("enabled") ?: false,{ controller.memoryEnabled(it) },enabled=!state.busy && memory!=null); Text("Include saved memory in new chats",Modifier.weight(1f)) }
  if(memory==null) Text("Memory unavailable. Refresh settings to retry.")
  var content by remember { mutableStateOf("") }; var category by remember { mutableStateOf("preference") }; var editing by remember { mutableStateOf("") }
  memory?.rows("entries")?.forEach { entry -> Column { Text(entry.text("category"),color=MaterialTheme.colorScheme.primary); SelectionContainer { Text(entry.text("content")) }; Row { Action("Edit",!state.busy) { editing=entry.text("id"); content=entry.text("content"); category=entry.text("category") }; Action("Delete",!state.busy) { controller.deleteMemory(entry) } } } }
- Field("Category",category,{ category=it }); OutlinedTextField(content,{ content=it },label={ Text("Memory to save") },modifier=Modifier.fillMaxWidth(),maxLines=6,colors=daemonFieldColors())
- Action(if(editing.isEmpty()) "Save memory" else "Save changes",!state.busy && memory!=null && content.isNotBlank()) { controller.saveMemory(editing,category,content); editing=""; content="" }
+ Field("Category",category,{ category=it },modifier=settingsTarget("category"))
+ OutlinedTextField(content,{ content=it },label={ Text("Memory to save") },modifier=settingsTarget("content").fillMaxWidth(),maxLines=6,colors=daemonFieldColors())
+ Action(if(editing.isEmpty()) "Save memory" else "Save changes",!state.busy && memory!=null && content.isNotBlank(),settingsTarget("save")) { controller.saveMemory(editing,category,content); editing=""; content="" }
  if(editing.isNotEmpty()) Action("Cancel edit") { editing=""; content="" }
 }
 @Composable private fun PasswordView(controller: AgentController,state: AgentState) {
  var current by remember { mutableStateOf("") }; var next by remember { mutableStateOf("") }; var confirm by remember { mutableStateOf("") }
  Text("Change your Daemon password, not your ChatGPT password. Other Daemon sessions will be signed out.")
- Field("Current password",current,{ current=it },true); Field("New password",next,{ next=it },true); Field("Confirm new password",confirm,{ confirm=it },true)
- Action("Update password",!state.busy && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty()) { controller.password(current,next,confirm); current=""; next=""; confirm="" }
+ Field("Current password",current,{ current=it },true,modifier=settingsTarget("current"))
+ Field("New password",next,{ next=it },true,modifier=settingsTarget("new"))
+ Field("Confirm new password",confirm,{ confirm=it },true,modifier=settingsTarget("confirm"))
+ Action("Update password",!state.busy && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty(),settingsTarget("update")) { controller.password(current,next,confirm); current=""; next=""; confirm="" }
 }
 @Composable private fun HistoryView(controller: AgentController,state: AgentState) {
  LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {

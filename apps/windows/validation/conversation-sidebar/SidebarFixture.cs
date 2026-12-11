@@ -77,6 +77,8 @@ public sealed partial class MainWindow
                         "/api/conversations" => """{"conversations":[{"id":"a","title":"Alpha prototype","updated_at":1796300000},{"id":"b","title":"Beta prototype","updated_at":0}]}""",
                         "/api/conversations/a" => """{"messages":[{"role":"user","content":"Alpha question"},{"role":"assistant","content":"Alpha transcript"}]}""",
                         "/api/conversations/b" => """{"messages":[{"role":"user","content":"Beta question"},{"role":"assistant","content":"Beta transcript"}]}""",
+                        "/api/research/settings" => """{"settings":{"configured":true,"status":"Verified","key_suffix":"privatekeysuffix","budget":{"enabled":true,"maximum":4321,"period":"month","timezone":"America/Los_Angeles"}}}""",
+                        "/api/memories" => """{"enabled":true,"entries":[{"category":"profile","content":"privatememorycontents"}]}""",
                         _ => throw new InvalidOperationException("Unexpected fixture route: " + request)
                     };
                     await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"), stop.Token);
@@ -89,6 +91,12 @@ public sealed partial class MainWindow
                 restoring = false;
                 RenderAuth(true);
                 RenderAccountName(user.Text("username"));
+                if (Environment.GetEnvironmentVariable("AGENT_FIXTURE_SETTINGS_SEARCH_ONLY") == "1")
+                {
+                    await RunSettingsSearchFixtureAsync(Result, requests);
+                    Result("SUCCESS");
+                    return;
+                }
                 await RefreshHistoryAsync();
                 await Settle();
                 var search = C<TextBox>("HistorySearch");
@@ -110,6 +118,7 @@ public sealed partial class MainWindow
                 async Task PressEnter(ListViewItem row)
                 {
                     await Until(() => row.ActualHeight > 0 && row.Focus(FocusState.Keyboard) &&
+                        row.FocusState == FocusState.Keyboard &&
                         ReferenceEquals(FocusManager.GetFocusedElement(root.XamlRoot), row), "rendered row has keyboard focus");
                     // The input recipient must be this fixture window or one of its descendants.
                     var input = GetFocus();
@@ -128,12 +137,20 @@ public sealed partial class MainWindow
                     toggle.ActualWidth == 44 && toggle.ActualHeight == 44 && Left(plus) < Left(toggle) &&
                     Math.Abs(Left(toggle) + toggle.ActualWidth - (sidebar.ActualWidth - sidebar.Padding.Right - sidebar.BorderThickness.Right)) < 1;
 
+                void ResizeClientForLayout(int widthDip, int heightDip)
+                {
+                    // The sidebar breakpoint is in DIPs; AppWindow takes physical pixels.
+                    double scale = root.XamlRoot.RasterizationScale;
+                    AppWindow.ResizeClient(new((int)Math.Round(widthDip * scale), (int)Math.Round(heightDip * scale)));
+                }
                 if (Environment.GetEnvironmentVariable("AGENT_FIXTURE_APPEARANCE_ONLY") == "1")
                 {
                     await LoadConversationAsync(ConversationHistory.Filter(savedConversations, "Beta", DateTimeOffset.Now, TimeZoneInfo.Local).Single());
                 }
                 else
                 {
+                ResizeClientForLayout(800, 520);
+                await Until(() => !compactSidebar && sidebar.Visibility == Visibility.Visible, "pinned sidebar is visible before testing keyboard focus");
                 Check(history.Items.OfType<ListViewItem>().Any(item => !item.IsEnabled && !item.IsTabStop), "date headings remain noninteractive");
                 var alpha = Row("Alpha prototype");
                 await PressEnter(alpha);
@@ -143,7 +160,7 @@ public sealed partial class MainWindow
                 Check(title.Text == "Alpha prototype" && IsActive(alpha), "default list renders saved title and active row");
                 Check(ActionsAtRight(), "pinned sidebar actions align to right inset");
 
-                AppWindow.Resize(new Windows.Graphics.SizeInt32(620, 700));
+                ResizeClientForLayout(620, 520);
                 await Until(() => compactSidebar && sidebar.Visibility == Visibility.Collapsed, "compact layout starts with drawer closed");
                 Peer<IInvokeProvider>(C<Button>("SidebarToggle"), PatternInterface.Invoke).Invoke();
                 await Until(() => sidebarOpen && ActionsAtRight(), "compact drawer actions align to right inset");
@@ -192,6 +209,6 @@ public sealed partial class MainWindow
             Result("SUCCESS");
         }
         catch (Exception e) { Result("FAILED " + e); }
-        Close();
+        finally { Close(); }
     }
 }

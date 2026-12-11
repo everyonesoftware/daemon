@@ -138,6 +138,7 @@ public sealed partial class MainWindow
         var image = LoadBrandImage(selectedTheme);
         C<Image>("AppIcon").Source = image;
         C<Image>("SignInIcon").Source = image;
+        C<Image>("SettingsIcon").Source = image;
         AppWindow.SetIcon(selectedTheme.Id == DaemonAppearance.DefaultId
             ? Path.Combine(AppContext.BaseDirectory, "Assets", "Daemon.ico") : selectedTheme.Artwork(".ico"));
     }

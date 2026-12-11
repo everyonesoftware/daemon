@@ -73,6 +73,34 @@ const homePage = `<!doctype html>
     .menu-error { margin: 8px 0; color: #efada5; font-size: 12px; }
     .settings-panel { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 30px; }
     .settings-content { max-width: 600px; margin: 0 auto; }
+    #settings-title { display: flex; align-items: center; gap: 9px; }
+    #settings-search-toggle { margin-left: auto; }
+    .settings-search-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; padding: 0; color: var(--muted); }
+    .settings-search-icon:hover, #settings-search-toggle[aria-expanded="true"] { background: var(--field); color: var(--accent); }
+    #settings-search-toggle .close-icon, #settings-search-toggle[aria-expanded="true"] .magnifier-icon { display: none; }
+    #settings-search-toggle[aria-expanded="true"] .close-icon { display: block; }
+    #settings-search-drawer { display: grid; grid-template-rows: 0fr; clip-path: inset(0 0 0 95%); opacity: 0; transition: grid-template-rows .22s ease, clip-path .22s ease, opacity .17s ease; }
+    #settings-search-drawer.open { grid-template-rows: 1fr; clip-path: inset(0); opacity: 1; }
+    #settings-search-drawer > div { min-height: 0; overflow: hidden; scrollbar-gutter: stable; padding-inline: 30px; }
+    .settings-search-form { display: flex; align-items: center; gap: 8px; max-width: 600px; margin: 8px auto 4px; padding: 0 4px 0 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--surface); }
+    .settings-search-form:focus-within { border-color: var(--accent); }
+    #settings-search-query { min-width: 0; flex: 1; align-self: stretch; background: none; border: 0; outline: 0; color: var(--text); }
+    #settings-search-query::placeholder { color: var(--muted); }
+    #settings-search-clear:disabled { visibility: hidden; }
+    .settings-results-header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .settings-results-header h2 { font-size: 15px; font-weight: 600; margin: 0; }
+    #settings-search-count, .settings-match-context, .settings-match-value { color: var(--muted); font-size: 12px; }
+    .settings-search-list { margin: 0; padding: 0; list-style: none; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
+    .settings-search-list li + li { border-top: 1px solid var(--line); }
+    .settings-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; width: 100%; min-height: 60px; padding: 9px 14px; text-align: left; overflow-wrap: anywhere; }
+    .settings-match:hover, .settings-match:focus-visible { background: var(--selection); }
+    .settings-match:focus-visible { outline-offset: -3px; }
+    .settings-match-name, .settings-match-context, .settings-match-value { display: block; }
+    .settings-match-name { font-weight: 600; }
+    .settings-match mark { background: var(--selection); color: var(--text); border-bottom: 1px solid var(--accent); border-radius: 2px; }
+    .settings-search-empty { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+    .settings-search-target { outline: 1px solid var(--accent); outline-offset: 4px; scroll-margin: 12px; }
+    @media (prefers-reduced-motion: reduce) { #settings-search-drawer { transition: none; } }
     .settings-content > p, .settings-card > p { color: var(--muted); font-size: 12px; }
     .settings-card { margin-top: 24px; padding: 22px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
     .settings-card h2 { margin: 0 0 6px; font-size: 16px; font-weight: 500; }
@@ -421,6 +449,7 @@ const homePage = `<!doctype html>
       .workspace-header { display: flex; min-height: 60px; padding: 8px 12px; }
       .messages { padding: 24px 21px; }
       .settings-panel { padding: 22px 18px; }
+      #settings-search-drawer > div { padding-inline: 18px; }
       .settings-card { padding: 18px; }
       .settings-button { flex-basis: 44px; height: 44px; }
       .settings-panel button, .settings-panel select, .connection-dialog button { min-height: 44px; }
@@ -608,9 +637,21 @@ const homePage = `<!doctype html>
       </section></div>
     </aside>
     <div class="workspace">
-    <header class="workspace-header"><button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Open session navigation" aria-controls="session-sidebar" aria-expanded="false">☰</button><h1 id="settings-title" hidden>Settings</h1></header>
+    <header class="workspace-header"><button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Open session navigation" aria-controls="session-sidebar" aria-expanded="false">☰</button><h1 id="settings-title" hidden><span class="mark" aria-hidden="true"></span>Settings</h1>
+      <button id="settings-search-toggle" class="settings-search-icon" type="button" aria-label="Search settings" title="Search settings" aria-controls="settings-search-drawer" aria-expanded="false" hidden>
+        <svg class="magnifier-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <svg class="close-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div id="settings-search-drawer" inert hidden><div>
+      <form class="settings-search-form" id="settings-search-form" role="search" aria-label="Settings search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="settings-search-query" aria-label="Search all settings" placeholder="Search all settings…" autocomplete="off" spellcheck="false" maxlength="100">
+        <button id="settings-search-clear" class="settings-search-icon" type="button" aria-label="Clear search" title="Clear search" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </form>
+    </div></div>
     <section class="settings-panel" id="settings-panel" aria-labelledby="settings-title" hidden>
-      <div class="settings-content">
+      <div class="settings-content" id="settings-cards">
         <button class="reset" id="back-to-chat" type="button">← Back to conversation</button>
         <p>Manage appearance, connections, account, and security.</p>
         <section class="settings-card" aria-labelledby="appearance-title">
@@ -750,6 +791,10 @@ const homePage = `<!doctype html>
           <p id="logout-error" class="menu-error" role="alert" hidden></p>
         </section>
       </div>
+      <section class="settings-content" id="settings-search-results" aria-labelledby="settings-search-title" hidden>
+        <div class="settings-results-header"><h2 id="settings-search-title">Search results</h2><span id="settings-search-count" role="status"></span></div>
+        <div id="settings-search-list"></div>
+      </section>
     </section>
     <div class="chat-layout" id="chat-layout">
     <div class="chat-thread" id="chat-thread">
@@ -1704,10 +1749,11 @@ const homePage = `<!doctype html>
       let deviceLogin = null, deviceEpoch = 0, deviceTimer = null, deviceController = null, deviceBusy = false, authorizationController = null;
       const resetEl = id => document.getElementById(id);
       const resetDialog = resetEl('reset-dialog'), resetLauncher = resetEl('use-reset');
-      let resetTarget = null, resetOperation = null;
+      let resetTarget = null, resetOperation = null, resetFocusAfterRead = null;
 
       function stopUsage(preserve = false) {
         ++usageEpoch;
+        resetFocusAfterRead = null;
         usageController?.abort(); usageController=null;
         stopUsageMonitor();
         if (!preserve && historyDialog.open) usageHistoryClose(false);
@@ -1894,9 +1940,11 @@ const homePage = `<!doctype html>
         error.textContent = message;
       }
       function closeResetConfirmation(restoreFocus = true) {
+        const target = resetTarget;
         resetTarget = null;
         if (resetDialog.open) resetDialog.close();
         resetEl('reset-warning').replaceChildren();
+        resetFocusAfterRead = restoreFocus && usageBusy && resetLauncher.disabled && sameResetTarget(target, currentResetTarget()) ? target : null;
         if (restoreFocus) (resetLauncher.disabled ? resetEl('resets') : resetLauncher).focus();
       }
       function renderResets() {
@@ -1952,6 +2000,11 @@ const homePage = `<!doctype html>
           closeResetConfirmation();
           resetFeedback('The confirmed reset is no longer current. Review the reset balance before trying again.');
         }
+        if (resetFocusAfterRead && !usageBusy) {
+          const target = resetFocusAfterRead;
+          resetFocusAfterRead = null;
+          if (!resetDialog.open && !resetLauncher.disabled && sameResetTarget(target, current) && document.activeElement === resetEl('resets')) resetLauncher.focus();
+        }
       }
       resetLauncher.addEventListener('click', () => {
         const target = currentResetTarget();
@@ -1973,6 +2026,14 @@ const homePage = `<!doctype html>
         resetEl('cancel-reset').focus();
       });
       resetEl('cancel-reset').addEventListener('click', () => { if (!resetOperation) closeResetConfirmation(); });
+      resetDialog.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing) return;
+        // A native cancel event is not always cancelable. Own the keyboard
+        // dismissal before it can close the dialog and restore focus a second time.
+        event.preventDefault();
+        event.stopPropagation();
+        if (!resetOperation) closeResetConfirmation();
+      });
       resetDialog.addEventListener('cancel', event => {
         event.preventDefault();
         if (!resetOperation) closeResetConfirmation();
@@ -2889,6 +2950,206 @@ const homePage = `<!doctype html>
       permissionEl('retry').addEventListener('click', () => void readSearchPermissions());
       window.addEventListener('pagehide', clearPermissions);
 
+      const settingsSearch = (() => {
+        const el = id => document.getElementById(id);
+        const toggle = el('settings-search-toggle'), drawer = el('settings-search-drawer');
+        const query = el('settings-search-query'), clear = el('settings-search-clear');
+        const cards = el('settings-cards'), results = el('settings-search-results');
+        const list = el('settings-search-list'), count = el('settings-search-count');
+        let open = false, lastResults = '', landed = null;
+
+        // Index public labels and an explicit set of safe, acknowledged values. Never
+        // index form contents, account identifiers, key suffixes, or saved memories.
+        const budget = () => searchData && !searchUnknown ? searchData.budget : null;
+        const onOff = value => typeof value === 'boolean' ? value ? 'On' : 'Off' : '';
+        const themes = () => Array.from(el('daemon-themes').querySelectorAll('label'));
+        const label = id => cards.querySelector('label[for="' + id + '"]')?.firstChild.textContent.trim();
+        const catalogue = [
+          ['appearance-title', [
+            ['daemon-themes', 'Theme', () => el('daemon-themes').querySelector('label:has(:checked) span')?.textContent],
+          ]],
+          ['current-version', []],
+          ['connection-title', [
+            ['check-chatgpt', 'Refresh connection status', () => el('connection-badge').textContent],
+            ['account-select', 'Active ChatGPT account'], ['connect-chatgpt'], ['add-chatgpt-account'], ['disconnect-chatgpt'],
+            ['usage-heading'], ['usage-refresh', 'Refresh allowance'], ['usage-history-open-chatgpt'],
+            ['resets'], ['use-reset'], ['reset-history > summary', 'Reset history'],
+          ]],
+          ['research-settings-title', [
+            ['research-settings-title', 'Search provider', () => 'Brave Search'],
+            ['research-api-key', 'Brave Search API key', () => searchData && !searchUnknown ? searchData.configured ? 'Saved' : 'Not configured' : ''],
+            ['research-key-replace'], ['research-key-check'], ['research-key-remove'], ['research-key-verify'],
+            ['research-usage-title'], ['usage-history-open-brave'],
+            ['research-budget-enabled', null, () => onOff(budget()?.enabled)],
+            ['research-budget-maximum', null, () => budget()?.maximum?.toString()],
+            ['research-budget-period', null, () => budget() ? budget().period === 'day' ? 'Calendar day' : 'Calendar month' : ''],
+            ['research-budget-timezone', null, () => budget()?.timezone], ['research-budget-save'],
+            ['research-budget-provider > summary', 'Brave-reported quota snapshot'],
+          ]],
+          ['permissions-title', [['permissions-list', 'Saved search permissions'], ['permissions-list', 'Revoke a search permission']]],
+          ['memory-title', [
+            ['memory-enabled', 'Include saved memory in new chats', () => onOff(memoryData?.enabled)],
+            ['memory-create'], ['memory-export'], ['memory-list', 'Edit saved memory'], ['memory-list', 'Delete saved memory'],
+          ]],
+          ['password-title', [
+            ['current-password'], ['new-password'], ['confirm-password'], ['password-submit'],
+          ]],
+          ['signout-title', []],
+        ];
+        function entries() {
+          const found = [];
+          for (const [id, rows] of catalogue) {
+            const heading = el(id), title = heading.textContent.trim();
+            const [name, value = ''] = id === 'current-version' ? title.split(': ', 2) : [title];
+            found.push({target: id === 'signout-title' ? el('logout-button') : heading, heading, name, value, context:'Settings'});
+            for (const [selector, name, read] of rows) {
+              const target = cards.querySelector('#' + selector);
+              found.push({target, heading, context:title, name:name || label(selector) || target.textContent.trim(), value:read?.() || ''});
+            }
+            if (id === 'appearance-title') for (const theme of themes()) {
+              const target = theme.querySelector('input');
+              if (!target.checked) found.push({target, heading, name:'Theme option', value:theme.textContent.trim(), context:title});
+            }
+          }
+          return found;
+        }
+        const words = text => Array.from(text.matchAll(/[\p{L}\p{N}]+/gu), match => [match[0], match.index]);
+        function editDistance(a, b) {
+          const d = Array.from({length:a.length + 1}, (_, i) => [i]);
+          for (let j = 0; j <= b.length; j++) d[0][j] = j;
+          for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+            d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+(a[i-1] !== b[j-1]));
+            if (i > 1 && j > 1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) d[i][j] = Math.min(d[i][j], d[i-2][j-2]+1);
+          }
+          return d[a.length][b.length];
+        }
+        function matchWord(query, word, start) {
+          word = word.toLowerCase();
+          const at = word.indexOf(query);
+          if (at >= 0) return {score: word === query ? 12 : at === 0 ? 10 : 8, spans:[[start+at, start+at+query.length]]};
+          // Numeric settings are literal: a typo must not turn one limit into another.
+          if (query.length < 4 || /\p{N}/u.test(query) || /\p{N}/u.test(word)) return null;
+          const limit = query.length >= 8 ? 2 : 1;
+          if (Math.abs(word.length - query.length) <= limit) {
+            const edits = editDistance(query, word);
+            if (edits <= limit) return {score:6-edits, spans:[[start, start+word.length]]};
+          }
+          if (query.length / word.length < .55) return null;
+          let next = 0;
+          const spans = [];
+          for (const letter of query) {
+            const i = word.indexOf(letter, next);
+            if (i < 0) return null;
+            spans.push([start+i, start+i+letter.length]); next = i+letter.length;
+          }
+          return {score:3, spans};
+        }
+        function match(entry, tokens) {
+          const fields = ['name','value','context'].map((key, i) => ({key, weight:2-i, words:words(entry[key])}));
+          const ranges = {name:[], value:[], context:[]};
+          let score = 0;
+          for (const token of tokens) {
+            const hits = [];
+            for (const field of fields) for (const [word, at] of field.words) {
+              const hit = matchWord(token, word, at);
+              if (hit) hits.push({...hit, key:field.key, weight:field.weight});
+            }
+            if (!hits.length) return null;
+            score += Math.max(...hits.map(hit => hit.score+hit.weight));
+            const strongest = Math.max(...hits.map(hit => hit.score));
+            for (const hit of hits) if (hit.score === strongest || hit.score >= 8) ranges[hit.key].push(...hit.spans);
+          }
+          const phrase = tokens.join(' ');
+          if (entry.name.toLowerCase() === phrase) score += 7;
+          else if (entry.value.toLowerCase() === phrase) score += 5;
+          return {entry, ranges, score};
+        }
+        function highlight(node, text, spans) {
+          const merged = [];
+          for (const [start, end] of spans.sort((a,b) => a[0]-b[0])) {
+            const last = merged.at(-1);
+            if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+            else merged.push([start,end]);
+          }
+          let at = 0;
+          for (const [start,end] of merged) {
+            node.append(text.slice(at,start), runNode('mark', text.slice(start,end)));
+            at = end;
+          }
+          node.append(text.slice(at));
+          return node;
+        }
+        function render() {
+          const active = open && Boolean(query.value.trim());
+          cards.hidden = active; results.hidden = !active; clear.disabled = !query.value;
+          if (!active) {
+            if (lastResults) { list.replaceChildren(); count.textContent = ''; lastResults = ''; }
+            return;
+          }
+          const tokens = words(query.value.toLowerCase()).map(([word]) => word);
+          const matches = tokens.length ? entries().map(entry => match(entry, tokens)).filter(Boolean).sort((a,b) => b.score-a.score) : [];
+          const key = JSON.stringify(matches.map(({entry:{name, value, context}, ranges}) => [name, value, context, ranges]));
+          if (key === lastResults) return;
+          lastResults = key;
+          const focused = list.contains(document.activeElement);
+          count.textContent = matches.length + (matches.length === 1 ? ' match' : ' matches');
+          const items = runNode('ul', undefined, 'settings-search-list');
+          for (const {entry, ranges} of matches) {
+            const row = document.createElement('li'), button = runNode('button', undefined, 'settings-match');
+            button.type = 'button';
+            const text = document.createElement('span');
+            for (const field of ['context','name','value']) if (entry[field]) {
+              const line = runNode('span', field === 'value' ? 'Value: ' : undefined, 'settings-match-' + field);
+              text.append(highlight(line, entry[field], ranges[field]));
+            }
+            const arrow = runNode('span', '›'); arrow.setAttribute('aria-hidden','true');
+            button.append(text, arrow); button.addEventListener('click', () => jump(entry));
+            row.append(button); items.append(row);
+          }
+          list.replaceChildren(matches.length ? items : runNode('p', 'No settings found. Try a shorter word, a setting name, or a value.', 'settings-search-empty'));
+          if (focused) query.focus({preventScroll:true});
+        }
+        function setOpen(next, focus = true) {
+          open = next; drawer.inert = !next; drawer.classList.toggle('open', next);
+          const name = next ? 'Close settings search' : 'Search settings';
+          toggle.setAttribute('aria-expanded', String(next)); toggle.setAttribute('aria-label', name); toggle.title = name;
+          if (!next) query.value = '';
+          landed?.classList.remove('settings-search-target'); landed = null;
+          render();
+          if (focus) (next ? query : toggle).focus({preventScroll:true});
+        }
+        function jump({target, heading}) {
+          setOpen(false, false);
+          if (passwordForm.contains(target) && passwordForm.hidden) heading.closest('button').click();
+          if (target === searchKey && !searchKey.getClientRects().length && el('research-key-replace').getClientRects().length) target = el('research-key-replace');
+          if (target.id === 'daemon-themes') target = target.querySelector('input:checked') || target;
+          for (let details = target.parentElement?.closest('details'); details; details = details.parentElement?.closest('details')) details.open = true;
+          if (!target.getClientRects().length) target = heading;
+          if (target.closest('button') && target !== target.closest('button')) target = target.closest('button');
+          landed = target.disabled ? heading.closest('.settings-card') : target;
+          if (landed.tabIndex < 0 && !landed.matches('summary')) landed.tabIndex = -1;
+          landed.classList.add('settings-search-target');
+          landed.focus({preventScroll:true}); landed.scrollIntoView({block:'center', behavior:'instant'});
+        }
+        toggle.addEventListener('click', () => setOpen(!open));
+        clear.addEventListener('click', () => { query.value = ''; render(); query.focus(); });
+        query.addEventListener('input', () => { render(); settingsPanel.scrollTop = 0; });
+        el('settings-search-form').addEventListener('submit', event => { event.preventDefault(); list.querySelector('button')?.click(); });
+        document.addEventListener('keydown', event => {
+          if (!open || event.isComposing || document.querySelector('dialog[open]') || chatApp.classList.contains('sidebar-open')) return;
+          if (event.key === 'Escape') { event.preventDefault(); setOpen(false); return; }
+          const buttons = Array.from(list.querySelectorAll('button')), i = buttons.indexOf(event.target);
+          if (event.key === 'ArrowDown' && (event.target === query || i !== -1) && buttons.length) {
+            event.preventDefault(); buttons[Math.min(i+1, buttons.length-1)].focus();
+          } else if (event.key === 'ArrowUp' && i !== -1) {
+            event.preventDefault(); (buttons[i-1] || query).focus();
+          }
+        });
+        new MutationObserver(() => { if (open && query.value.trim()) render(); }).observe(cards, {childList:true, characterData:true, subtree:true});
+        new MutationObserver(() => { if (chatApp.hidden && open) setOpen(false, false); }).observe(chatApp, {attributes:true, attributeFilter:['hidden']});
+        return { show(visible) { setOpen(false, false); toggle.hidden = drawer.hidden = !visible; } };
+      })();
+
       function showSettings(open, updateURL = true) {
         if (researchFlow) return;
         closeMemorySuggestions(false);
@@ -2901,6 +3162,7 @@ const homePage = `<!doctype html>
         }
         settingsPanel.hidden = !open;
         document.getElementById('settings-title').hidden = !open;
+        settingsSearch.show(open);
         messageList.hidden = open;
         document.getElementById('chat-layout').hidden = open;
         document.querySelector('.composer-wrap').hidden = open;

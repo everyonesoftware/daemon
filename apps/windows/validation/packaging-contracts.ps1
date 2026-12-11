@@ -22,6 +22,15 @@ foreach ($source in Get-ChildItem -LiteralPath (Join-Path $root 'apps/windows/Da
 Write-Output 'PASS runtime XAML XML and all typed native control lookups'
 $namespaces = [Xml.XmlNamespaceManager]::new($shell.NameTable)
 $namespaces.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
+$route = $shell.SelectSingleNode('//*[@x:Name="SettingsRoute"]', $namespaces)
+$header = ${route}?.SelectSingleNode('./*[@x:Name="SettingsHeader"]', $namespaces)
+$magnifier = ${header}?.SelectSingleNode('.//*[@x:Name="SettingsSearchToggle"]', $namespaces)
+if (!$magnifier -or $magnifier.GetAttribute('Grid.Column') -cne '2' -or $magnifier.GetAttribute('Width') -cne '44' -or
+    !$header.SelectSingleNode('.//*[@x:Name="SettingsIcon"]', $namespaces) -or
+    !$header.SelectSingleNode('.//*[@x:Name="SettingsSearchDrawer" and @Visibility="Collapsed"]', $namespaces) -or
+    !$route.SelectSingleNode('./*[@x:Name="SettingsView"]//*[@x:Name="SettingsSearchResults" and @Visibility="Collapsed"]', $namespaces)) {
+    throw 'Settings search must open beneath the right edge of the branded header and render results in the Settings viewport'
+}
 $view = $shell.SelectSingleNode('//*[@x:Name="SettingsView"]', $namespaces)
 $viewport = $view.SelectSingleNode('./*')
 if ($viewport.LocalName -cne 'Grid' -or $viewport.HasAttribute('MaxWidth') -or
@@ -30,7 +39,7 @@ if ($viewport.LocalName -cne 'Grid' -or $viewport.HasAttribute('MaxWidth') -or
     $view.GetAttribute('HorizontalContentAlignment') -cne 'Stretch') { throw 'Settings must use a stretched, vertical-only viewport' }
 $column = $viewport.SelectSingleNode('./*[@x:Name="SettingsColumn"]', $namespaces)
 if ($column.GetAttribute('MaxWidth') -cne '648') { throw 'Settings lost its page-owned width cap' }
-$hosts = @($column.SelectNodes('./*/*[@x:Name and not(@x:Name="ChangelogStaging")]', $namespaces))
+$hosts = @($column.SelectNodes('./*[@x:Name="SettingsCards"]/*[@x:Name and not(@x:Name="ChangelogStaging")]', $namespaces))
 $expected = @('AppearanceSection','UpdatesSection','ConnectionSection','ChatGPTSection','ResearchSection','PermissionsSection','MemorySection','PasswordSection','SignOutSection')
 if (($hosts | ForEach-Object { $_.GetAttribute('Name','http://schemas.microsoft.com/winfx/2006/xaml') }) -join ',' -cne ($expected -join ',')) {
     throw 'Shared Settings card hosts missing or out of order'

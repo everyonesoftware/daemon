@@ -3,11 +3,14 @@ package com.everyonesoftware.daemon
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
@@ -43,7 +46,7 @@ class ControllerUiRegressionTest {
      "/api/usage/status" -> if(resets) status else """{"profile_id":"$profile","connection_id":"connection"}"""
      "/api/usage/resets/consume" -> if(failConsume) return MockResponse().setResponseCode(503).setBody("""{"error":"Could not verify the reset."}""") else
       """{"outcome":"reset","status":{"profile_id":"$profile","connection_id":"connection","state":"connected","available":true,"resets":{"available_count":0,"expirations":[],"details_complete":true,"history":[{"kind":"used","at":1796000000},{"kind":"expired","at":1795050000}]}}}"""
-     "/api/research/settings" -> "{\"settings\":{\"revision\":\"current-revision\",\"configured\":true}}"
+     "/api/research/settings" -> """{"settings":{"revision":"current-revision","configured":true,"budget":{"enabled":true,"maximum":123,"period":"month","timezone":"America/Los_Angeles"}}}"""
      "/api/research/settings/check" -> "{}"
      "/api/research/permissions" -> grants
      "/api/research/permissions/revoke" -> """{"grants":[{"id":"grant-always","scope":"always"}]}"""
@@ -54,7 +57,7 @@ class ControllerUiRegressionTest {
      "/api/research/tasks/t" -> """{"task":{"id":"t","status":"running","pending_search":{"id":"search-1","query":"LED bulb recycling Portland"}}}"""
      "/api/research/tasks/t/search" -> { searchFinished.countDown(); """{"task":{"id":"t","status":"running"}}""" }
      "/api/chat" -> { searchFinished.await(45,TimeUnit.SECONDS); """{"reply":"Search result answer","conversation_id":"c"}""" }
-     "/api/memories" -> "{\"entries\":[]}"
+     "/api/memories" -> """{"enabled":true,"entries":[{"id":"memory","category":"preference","content":"fixture-private-memo-xylophone"}]}"""
      "/auth/start" -> "{\"connected\":true,\"profile_id\":\"profile_abcdefghijklmnopqrstuv\"}"
      else -> return MockResponse().setResponseCode(404).setBody("{\"error\":\"Not found\"}")
     }
@@ -185,6 +188,50 @@ class ControllerUiRegressionTest {
    field.assertDoesNotExist()
    weekend.assertIsDisplayed()
    sage.assertIsDisplayed()
+   assertEquals(requests,fixture.requests.map { it.path })
+  }
+ }
+ @Test fun settingsSearchFindsLiveValuesWithoutRequestsAndJumpsToTheExactControl() {
+  Fixture().use { fixture ->
+   val toggle=compose.onNodeWithTag("settings-search-toggle")
+   val field=compose.onNodeWithTag("settings-search-field")
+   val requests=fixture.requests.map { it.path }
+   compose.onNodeWithTag("settings-scroll").assertIsDisplayed()
+   toggle.performTouchInput { click() }
+   field.assertIsFocused().performTextInput("xylophone")
+   compose.onNodeWithText("No settings found").assertIsDisplayed()
+   compose.onNodeWithContentDescription("Clear settings search").performClick()
+   compose.onNodeWithTag("settings-scroll").assertIsDisplayed()
+   field.assertIsFocused().performTextInput("brvae")
+   compose.onNode(hasText("Brave Search API key") and hasClickAction()).assertIsDisplayed()
+   compose.onNodeWithContentDescription("Clear settings search").performClick()
+   field.assertIsFocused().performTextInput("timezne angeles")
+   val resetTimezone=hasText("Reset timezone") and hasClickAction()
+   val result=compose.onNode(resetTimezone)
+   val results=compose.onNodeWithTag("settings-search-results")
+   results.performScrollToNode(resetTimezone)
+   result.assertIsDisplayed()
+   // Exercise hardware Escape after the IME has relinquished its own key handling.
+   val view=compose.activity.window.decorView
+   compose.runOnUiThread {
+    WindowInsetsControllerCompat(compose.activity.window,view).hide(WindowInsetsCompat.Type.ime())
+   }
+   compose.waitUntil(10000) { view.hasWindowFocus() && ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == false }
+   val input=InstrumentationRegistry.getInstrumentation()
+   field.assertIsFocused()
+   input.sendKeyDownUpSync(AndroidKeyEvent.KEYCODE_ESCAPE)
+   field.assertDoesNotExist()
+   toggle.assertIsFocused()
+   input.sendKeyDownUpSync(AndroidKeyEvent.KEYCODE_ENTER)
+   field.assertIsFocused().performTextInput("timezne angeles")
+   results.performScrollToNode(resetTimezone)
+   result.performClick()
+   field.assertDoesNotExist()
+   toggle.assertDoesNotExist()
+   compose.onNodeWithTag("settings-target-research-timezone").assertIsDisplayed()
+   compose.onNodeWithContentDescription("Back to Settings").performClick()
+   field.assertDoesNotExist()
+   compose.onNodeWithTag("settings-research").assertIsDisplayed()
    assertEquals(requests,fixture.requests.map { it.path })
   }
  }

@@ -1,4 +1,4 @@
-param([switch]$AppearanceOnly)
+param([switch]$AppearanceOnly, [switch]$SettingsSearchOnly)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 if ([string]::IsNullOrEmpty($env:TMPDIR)) { throw 'Set TMPDIR to a disposable scratch directory.' }
@@ -11,8 +11,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Disposable native build failed' }
 $app = Join-Path $work 'Daemon.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/Daemon.exe'
 $oldDiagnostics = $env:DAEMON_STARTUP_DIAGNOSTICS
 $oldAppearanceOnly = $env:AGENT_FIXTURE_APPEARANCE_ONLY
+$oldSettingsSearchOnly = $env:AGENT_FIXTURE_SETTINGS_SEARCH_ONLY
 $env:DAEMON_STARTUP_DIAGNOSTICS = $work
 $env:AGENT_FIXTURE_APPEARANCE_ONLY = if ($AppearanceOnly) { '1' } else { $null }
+$env:AGENT_FIXTURE_SETTINGS_SEARCH_ONLY = if ($SettingsSearchOnly) { '1' } else { $null }
 try {
     $p = Start-Process -FilePath $app -WorkingDirectory (Split-Path -Parent $app) -PassThru
     if (-not $p.WaitForExit(30000)) { throw 'Disposable sidebar fixture did not exit in 30 seconds' }
@@ -28,4 +30,5 @@ try {
     if ($p -and !$p.HasExited) { Stop-Process -Id $p.Id }
     $env:DAEMON_STARTUP_DIAGNOSTICS = $oldDiagnostics
     $env:AGENT_FIXTURE_APPEARANCE_ONLY = $oldAppearanceOnly
+    $env:AGENT_FIXTURE_SETTINGS_SEARCH_ONLY = $oldSettingsSearchOnly
 }

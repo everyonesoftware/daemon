@@ -120,6 +120,9 @@ public sealed partial class MainWindow
     {
         var toggle = C<Button>("SidebarToggle");
         var sidebar = C<Border>("Sidebar");
+        var header = C<Border>("ConversationHeader");
+        header.Visibility = settingsOpen && !compactSidebar ? Visibility.Collapsed : Visibility.Visible;
+        header.MinHeight = settingsOpen ? 52 : 65;
         toggle.Visibility = compactSidebar ? Visibility.Visible : Visibility.Collapsed;
         string label = sidebarOpen ? "Close conversations" : "Open conversations";
         AutomationProperties.SetName(toggle, label);
@@ -149,9 +152,11 @@ public sealed partial class MainWindow
 
     private void ShowSettings(bool show)
     {
+        if (!show) SetSettingsSearchOpen(false);
         settingsOpen = show;
         C<Grid>("ChatView").Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        C<ScrollViewer>("SettingsView").Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        C<Grid>("SettingsRoute").Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        C<TextBlock>("ConversationTitle").Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         var button = C<Button>("SettingsNav");
         string label = show ? "Back to conversation" : "Settings";
         button.Background = show ? ActiveSettings : Transparent;
@@ -161,6 +166,7 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(button, label);
         RenderConversationTitle();
         SetSidebarOpen(false, sidebarOpen);
+        if (!compactSidebar) UpdateSidebar();
     }
 
     private void NavigateSettings(bool show)

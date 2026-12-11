@@ -92,7 +92,7 @@ const providerProfiles = [
   { id: 'p2', label: 'Other', email: 'other@example.com', connected: true, plan_usage_enabled: true, oauth_selected: true },
 ];
 const calls = [];
-let usageAvailable = true, usageDelay = 0, usageMutationDelay = 0, usageRefreshFailure = false, usageStatusFailure = false, devicePollGate = null;
+let usageAvailable = true, usageDelay = 0, usageMutationDelay = 0, usageRefreshFailure = false, usageStatusFailure = false, devicePollGate = null, usageStatusGate = null;
 const usageRecords = new Map();
 let resetRequestGate, resetFailure = false;
 const usageStatus = id => structuredClone(usageRecords.get(id) || {profile_id:id,available:usageAvailable,state:usageAvailable?(providerProfiles.find(p=>p.id===id)?.connected?'connected':'disconnected'):'unavailable',connection_id:'',identity_match:'unverified'});
@@ -215,7 +215,7 @@ const server = createServer(async (req, res) => {
     call.payload = {...payload}; delete call.payload.password; call.payloadKeys=Object.keys(payload);
     if (action !== 'status') await new Promise(r=>setTimeout(r,usageMutationDelay));
     if (action === 'status' && usageStatusFailure) { json(503,{error:'Fixture usage status unavailable.'}); return; }
-    if (action === 'status') { const result=usageStatus(id); if (url.searchParams.has('connection_id') && devicePollGate) await devicePollGate; await new Promise(r=>setTimeout(r,usageDelay)); json(200,result); return; }
+    if (action === 'status') { const result=usageStatus(id); if (url.searchParams.has('connection_id') && devicePollGate) await devicePollGate; if (usageStatusGate) await usageStatusGate; await new Promise(r=>setTimeout(r,usageDelay)); json(200,result); return; }
     if (id !== activeProfile && action!=='cancel') { json(409,{error:'Active account changed.'}); return; }
     const record=usageStatus(id);
     if ((payload.expected_connection_id ?? payload.connection_id) !== record.connection_id) { json(409,{error:'Usage connection changed.'}); return; }
@@ -740,6 +740,53 @@ try {
   assert.ok(await visible('#run-inspector'));
   await click('#settings-button');
   ok(!(await visible('#run-inspector')), 'Settings closes inspection and stops trace activity');
+  ok(await visible('#settings-search-toggle'), 'Settings has a search button in its header');
+  const settingsSearch = async text => {
+    await js("document.querySelector('#settings-search-query').select()");
+    await cdp('Input.insertText', { text });
+  };
+  const settingsKey = async (key, code, windowsVirtualKeyCode) => {
+    await cdp('Input.dispatchKeyEvent', {type:'keyDown',key,code,windowsVirtualKeyCode,...(key === 'Enter' ? {text:'\r'} : {})});
+    await cdp('Input.dispatchKeyEvent', {type:'keyUp',key,code,windowsVirtualKeyCode});
+  };
+  for (const width of [1280, 390, 320]) {
+    await viewport(width, 850);
+    ok(await js(`(() => {
+      const toggle=document.querySelector('#settings-search-toggle'), rect=toggle.getBoundingClientRect();
+      return rect.width>=44 && rect.height>=44 && rect.right<=innerWidth && toggle.closest('.workspace-header');
+    })()`), `Settings search fits the header at ${width}px`);
+    if (width === 1280) {
+      await js("document.querySelector('#settings-search-toggle').focus()");
+      await settingsKey('Enter', 'Enter', 13);
+    } else {
+      await drag('#settings-search-toggle', 0, 0);
+    }
+    await expectEventually("document.activeElement.id==='settings-search-query' && document.querySelector('#settings-search-drawer').clientHeight>=44", 'Search opens down and focuses the field');
+    await settingsSearch('red fox');
+    ok(await js("[...document.querySelectorAll('#settings-search-results .settings-match-value mark')].map(n=>n.textContent).join(' ').includes('Red fox')"), 'Search highlights the actual theme value');
+    ok(await js("document.documentElement.scrollWidth<=innerWidth"), `Search results fit ${width}px`);
+    await screenshot('daemon-settings-search-' + width);
+    await settingsKey('Escape', 'Escape', 27);
+    ok(await js("document.activeElement.id==='settings-search-toggle' && document.querySelector('#settings-search-query').value===''"), 'Escape closes, clears, and restores focus');
+  }
+  await viewport(1280, 850);
+  await click('#settings-search-toggle');
+  await settingsSearch('brvae');
+  ok(await js("[...document.querySelectorAll('#settings-search-results .settings-match-name mark')].some(n=>n.textContent==='Brave')"), 'Search tolerates a transposition and highlights the corrected word');
+  await settingsSearch('curr 42');
+  ok(await js("document.querySelector('.settings-match-name mark')?.textContent==='Curr' && document.querySelector('.settings-match-value mark')?.textContent==='42'"), 'A result highlights both the partial name and the live version value');
+  ok(await js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true,isComposing:true})) && document.querySelector('#settings-search-query').value==='curr 42'"), 'Settings search leaves Escape to the IME while composing');
+  await settingsSearch('no-matching-setting-zzzz');
+  ok(await js("document.querySelector('#settings-search-results').textContent.includes('No settings found')"), 'Search shows an empty state');
+  await js("document.querySelector('#current-password').value='private-search-draft-zaqx'");
+  await settingsSearch('private-search-draft-zaqx');
+  ok(await js("document.querySelector('#settings-search-results').textContent.includes('No settings found')"), 'Search never indexes password drafts');
+  await settingsSearch('new passwrod');
+  await settingsKey('ArrowDown', 'ArrowDown', 40);
+  ok(await js("document.activeElement.classList.contains('settings-match')"), 'Arrow Down moves to the best result');
+  await settingsKey('Enter', 'Enter', 13);
+  ok(await js("document.activeElement.id==='new-password' && !document.querySelector('#password-form').hidden && document.querySelector('#settings-search-results').hidden"), 'Selecting a result reveals and focuses the exact existing control without submitting it');
+  await js("document.querySelector('#security-toggle').click()");
   await click('#back-to-chat');
   ok(await visible('#settings-button'), 'Gear button is available beside the profile');
   ok(await visible('#sidebar-resize'), 'Desktop sidebar has a resize handle');
@@ -886,10 +933,21 @@ try {
   await screenshot('agent-reset-confirm-320');
   await click('#cancel-reset');
   ok(resetWrites().length === 0 && await js("!document.querySelector('#reset-dialog').open && document.activeElement.id==='use-reset'"), 'Cancel sends no write and restores focus');
-  await click('#use-reset');
-  await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-  await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-  await expectEventually("!document.querySelector('#reset-dialog').open && document.activeElement.id==='use-reset'", 'Escape dismisses reset confirmation and restores focus');
+  for (const moveFocus of [false, true]) {
+    let releaseStatus;
+    usageStatusGate = new Promise(resolve => { releaseStatus=resolve; });
+    await click('#use-reset');
+    ok(await js("document.querySelector('#reset-dialog').open && document.activeElement.id==='cancel-reset'"), 'Reopening reset confirmation focuses Cancel');
+    try {
+      await js("window.dispatchEvent(new Event('focus'))");
+      await expectEventually("document.querySelector('#use-reset').disabled", 'Pending allowance read did not disable the reset launcher');
+      await settingsKey('Escape', 'Escape', 27);
+      await expectEventually("!document.querySelector('#reset-dialog').open && document.activeElement.id==='resets'", 'Escape focuses the heading while the reset launcher is disabled');
+      if (moveFocus) await js("document.querySelector('#reset-history summary').focus()");
+    } finally { releaseStatus(); usageStatusGate=null; }
+    await expectEventually("!document.querySelector('#use-reset').disabled", 'Allowance read did not restore reset eligibility');
+    ok(await js(moveFocus ? "document.activeElement.matches('#reset-history summary')" : "document.activeElement.id==='use-reset'"), moveFocus ? 'Allowance read does not steal focus after the user moves it' : 'Allowance read returns focus to the reset launcher when it becomes enabled');
+  }
   ok(resetWrites().length === 0, 'Escape sends no write');
   await viewport(1280,850);
   resetFailure = 'pending';
@@ -922,6 +980,9 @@ try {
     assert.deepEqual(scope, {profile_id:'p1',connection_id:resetRecord().connection_id,credit_id:'credit-earliest',confirmed_count:1,confirmed_expires_at:resetExpiry});
     assert.match(submission.payload.attempt_id,/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i);
     assert.equal(submission.payload.attempt_id,resetWrites()[0].payload.attempt_id,'An explicit retry of an ambiguous result reuses its original key');
+    await settingsKey('Escape', 'Escape', 27);
+    await settingsKey('Escape', 'Escape', 27);
+    ok(await js("document.querySelector('#reset-dialog').open && document.activeElement.id==='reset-progress'"), 'Repeated Escape keeps focus on the pending reset until the write settles');
     ok(await js("document.querySelector('#confirm-reset').disabled && document.querySelector('#reset-balance').textContent.includes('1 reset available')"), 'No duplicate submission or optimistic deduction');
   } finally { releaseReset(); resetRequestGate=undefined; }
   await expectEventually("!document.querySelector('#reset-dialog').open && document.querySelector('#reset-balance').textContent.includes('0 resets available') && document.querySelector('#reset-expirations').hidden && document.activeElement.id==='resets'", 'Acknowledged reset updates balance without expiry rows and restores focus to the heading');

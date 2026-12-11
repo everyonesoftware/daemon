@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         // Resolve named controls in the original namescope before detaching any slots.
         // Existing actions and renderers keep the same controls after reparenting.
         XName name = XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml");
-        var view = XDocument.Parse(markup).Descendants().Single(element => (string?)element.Attribute(name) == "SettingsView");
+        var view = XDocument.Parse(markup).Descendants().Single(element => (string?)element.Attribute(name) == "SettingsRoute");
         foreach (var attribute in view.Descendants().Attributes(name))
             settingsControls.Add(attribute.Value, root.FindName(attribute.Value)
                 ?? throw new InvalidOperationException($"Missing Settings control: {attribute.Value}"));
@@ -244,7 +244,7 @@ public sealed partial class MainWindow
     {
         var c=Need();long epoch=accountEpoch;var result=await c.GetAsync("/api/research/settings",cancellation ?? accountLifetime.Token);cancellation?.ThrowIfCancellationRequested();if(!IsCurrentSession(c,epoch))return;researchSettings=result["settings"]?.DeepClone()??throw new AgentException("Research settings are unavailable.");accountView.MarkLoaded(SettingsSection.Research);
         C<TextBlock>("ResearchStatus").Text=researchSettings.Flag("configured")?researchSettings.Text("status")+" · Key ending "+researchSettings.Text("key_suffix"):"Not connected";
-        var budget=researchSettings["budget"];rendering=true;try{C<ToggleSwitch>("BudgetEnabled").IsOn=budget.Flag("enabled");C<NumberBox>("BudgetMaximum").Value=budget?["maximum"]?.GetValue<int>()??1;C<TextBox>("BudgetTimezone").Text=budget.Text("timezone");C<ComboBox>("BudgetPeriod").SelectedItem=C<ComboBox>("BudgetPeriod").Items.OfType<ComboBoxItem>().FirstOrDefault(i=>(string)i.Content==budget.Text("period"));}finally{rendering=false;}
+        var budget=researchSettings["budget"];rendering=true;try{C<ToggleSwitch>("BudgetEnabled").IsOn=budget.Flag("enabled");C<NumberBox>("BudgetMaximum").Value=budget?["maximum"]?.GetValue<int>()??1;C<TextBox>("BudgetTimezone").Text=budget.Text("timezone");C<ComboBox>("BudgetPeriod").SelectedItem=BudgetPeriodChoice(budget.Text("period"));}finally{rendering=false;}
     }
     private async Task ChangeResearchAsync(string action)
     {
@@ -264,16 +264,20 @@ public sealed partial class MainWindow
             if (changesKey && IsCurrentSession(c,epoch)) await RefreshPermissionsAsync();
         }
     }
+    private ComboBoxItem? BudgetPeriodChoice(string period) => C<ComboBox>("BudgetPeriod").Items.OfType<ComboBoxItem>()
+        .FirstOrDefault(item => item.Tag is string token && token == period);
+
     private async Task SaveBudgetAsync()
     {
         accountView.Require(SettingsSection.Research);var c=Need();long epoch=accountEpoch;
-        string period=(C<ComboBox>("BudgetPeriod").SelectedItem as ComboBoxItem)?.Content as string??"";double maximum=C<NumberBox>("BudgetMaximum").Value;if(!double.IsFinite(maximum)||maximum<1||maximum%1!=0)throw new ArgumentException("Enter a whole-number search budget.");
+        string period=(C<ComboBox>("BudgetPeriod").SelectedItem as ComboBoxItem)?.Tag as string??"";double maximum=C<NumberBox>("BudgetMaximum").Value;if(!double.IsFinite(maximum)||maximum<1||maximum%1!=0)throw new ArgumentException("Enter a whole-number search budget.");
         await c.PostAsync("/api/research/settings/budget",new{expected_revision=researchSettings.Text("revision"),expected_budget_revision=researchSettings?["budget"].Text("revision"),enabled=C<ToggleSwitch>("BudgetEnabled").IsOn,maximum=(int)maximum,period,timezone=C<TextBox>("BudgetTimezone").Text},accountLifetime.Token);if(IsCurrentSession(c,epoch))await RefreshResearchAsync();
     }
     private async Task RefreshMemoryAsync(CancellationToken? cancellation = null)
     {
         var c=Need();long epoch=accountEpoch;var result=await c.GetAsync("/api/memories",cancellation ?? accountLifetime.Token);cancellation?.ThrowIfCancellationRequested();if(!IsCurrentSession(c,epoch))return;accountView.MarkLoaded(SettingsSection.Memory);
-        rendering=true;try{C<ToggleSwitch>("MemoryEnabled").IsOn=result.Flag("enabled");}finally{rendering=false;}
+        savedMemoryEnabled = result.Flag("enabled");
+        rendering=true;try{C<ToggleSwitch>("MemoryEnabled").IsOn=savedMemoryEnabled.Value;}finally{rendering=false;}
         var panel=C<StackPanel>("MemoryEntries");panel.Children.Clear();foreach(var entry in result.Items("entries"))
         {
             var row=new StackPanel{Spacing=6};row.Children.Add(Text(entry.Text("category"),12));row.Children.Add(Text(entry.Text("content")));var actions=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8};var edit=new Button{Content="Edit"};var delete=new Button{Content="Delete"};
@@ -353,6 +357,7 @@ public sealed partial class MainWindow
         }
         updatesPanel.Render(new(phase, message, status.Version, status.Progress),
             restartAllowed: status.Phase == WindowsUpdatePhase.Ready, changelog: disclosure);
+        RenderSettingsSearch();
     }
 
     private void RenderUpdateNotes(Expander disclosure, ReleaseNotes? notes)

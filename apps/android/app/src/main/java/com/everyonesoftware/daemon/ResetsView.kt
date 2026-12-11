@@ -49,11 +49,11 @@ import java.time.Instant
  val type = MaterialTheme.typography
  FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-   modifier = Modifier.focusRequester(headingFocus).focusable().semantics(mergeDescendants = true) { heading() }) {
+   modifier = settingsTarget("resets").focusRequester(headingFocus).focusable().semantics(mergeDescendants = true) { heading() }) {
    Icon(Icons.Default.History, null, Modifier.size(20.dp), tint = scheme.primary)
    Text("Resets", style = type.titleMedium)
   }
-  Button(onClick = { pending = offer }, enabled = enabled, modifier = Modifier.focusRequester(launcherFocus)) { Text("Use a reset") }
+  Button(onClick = { pending = offer }, enabled = enabled, modifier = settingsTarget("use-reset").focusRequester(launcherFocus)) { Text("Use a reset") }
  }
  if (credits == null) {
   Text("Reset balance unavailable", style = type.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -85,7 +85,7 @@ import java.time.Instant
  }
  if (state.resetFeedback.isNotBlank()) Text(state.resetFeedback, style = type.bodySmall,
   modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
- TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().semantics {
+ TextButton(onClick = { expanded = !expanded }, modifier = settingsTarget("reset-history").fillMaxWidth().semantics {
   stateDescription = if (expanded) "Expanded" else "Collapsed"
  }) {
   Text("Reset history", Modifier.weight(1f), style = type.labelLarge)

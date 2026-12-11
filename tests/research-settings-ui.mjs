@@ -84,6 +84,18 @@ try{
  await wait('!'+researchBusy);delay=0;
  ok(settings.budget.enabled&&calls.at(-1).payload.expected_budget_revision==='b1'&&calls.at(-1).payload.expected_revision===''&&await js("document.querySelector('#research-budget-save').disabled && document.querySelector('#research-budget-progress').getAttribute('aria-valuenow')==='240' && document.querySelector('#research-budget-progress').getAttribute('aria-valuemax')==='1000' && document.querySelector('#research-budget-progress .research-usage-fill').style.width==='24%'"),'Save guards both revisions and progress fills USED toward cap');
  await editBudget('research-budget-maximum','2000');
+ const beforeSettingsSearch=calls.length;
+ await click('settings-search-toggle');
+ const settingsQuery=async text=>js(`(()=>{const e=document.querySelector('#settings-search-query');e.value=${JSON.stringify(text)};e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+
+ await settingsQuery('maximum 2000');
+ ok(await js("document.querySelector('#settings-search-results').textContent.includes('No settings found')"),'Settings search excludes unsaved budget drafts');
+ await settingsQuery('maximum 100o');
+ ok(await js("document.querySelector('#settings-search-results').textContent.includes('No settings found')"),'Settings search does not autocorrect a numeric limit');
+ await settingsQuery('maximum 1000');
+ ok(await js("document.querySelector('.settings-match-name mark')?.textContent==='Maximum' && document.querySelector('.settings-match-value mark')?.textContent==='1000'"),'Settings search highlights the server-saved budget value');
+ await js("document.querySelector('#settings-search-results .settings-match').click()");
+ ok(calls.length===beforeSettingsSearch&&await js("document.activeElement.id==='research-budget-maximum' && document.activeElement.value==='2000'"),'Opening a result does not send a request or overwrite a draft');
  mode='budgetconflict';await click('research-budget-save');await wait('!'+researchBusy);
  ok(await js("document.querySelector('#research-budget-maximum').value==='2000' && !document.querySelector('#research-budget-save').disabled && /review/i.test(document.querySelector('#research-budget-feedback').textContent)"),'Budget conflict preserves edits for explicit review');
  mode='invalid';await click('research-budget-save');await wait('!'+researchBusy);

@@ -33,6 +33,8 @@ Native launch, runtime XAML, PasswordVault, title bar, accessibility, installati
 
 On an interactive Windows desktop, set `TMPDIR` to a disposable scratch directory and run `pwsh -NoProfile -File apps/windows/validation/conversation-sidebar/run.ps1` from the repository root. The fixture builds a scratch copy, uses an in-memory session and loopback-only conversation endpoints, and does not restore account data, start the updater, or install anything. It drives rendered rows via Enter and UI Automation Invoke, then checks the exact detail requests, saved titles, transcripts, active highlights, and header geometry in pinned and compact layouts. Physical mouse/touch input is a separate acceptance check.
 
+Run the same command with `-SettingsSearchOnly` to exercise native Settings search at wide and narrow widths. The fixture checks focus, fuzzy results and highlights, native clear and Escape, privacy exclusions, keyboard landing in the exact collapsed-budget field without changing its draft, and no HTTP traffic from the search itself. Shared updater actions without an app-owned target land at the Updates card; search never runs any setting action.
+
 ## Update panel acceptance
 
 Settings mounts the `EveryoneSoftware.WindowsCommon` update panel directly and uses its shared card chrome for the Daemon-owned sections. Daemon still owns the changelog, update discovery, package verification and restart. The shared panel displays checksum verification as a message in its busy download state; the restart action remains unavailable until verification finishes.

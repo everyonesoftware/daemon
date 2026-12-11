@@ -23,7 +23,7 @@
  <Grid x:Name="Workspace" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-  <Border Grid.Column="1" BorderBrush="{StaticResource DaemonBorder}" BorderThickness="0,0,0,1" Padding="24,8" MinHeight="65">
+  <Border x:Name="ConversationHeader" Grid.Column="1" BorderBrush="{StaticResource DaemonBorder}" BorderThickness="0,0,0,1" Padding="24,8" MinHeight="65">
    <Grid ColumnSpacing="12">
     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Button x:Name="SidebarToggle" Visibility="Collapsed" AutomationProperties.Name="Open conversations" ToolTipService.ToolTip="Open conversations" MinHeight="36" Width="36" Padding="0"><SymbolIcon Symbol="GlobalNavigationButton"/></Button>
@@ -88,11 +88,33 @@
     <TextBlock Text="Enter to send · Shift+Enter for a new line" Foreground="{StaticResource DaemonMuted}" FontSize="10" TextAlignment="Center"/>
    </StackPanel>
   </Grid>
-  <ScrollViewer x:Name="SettingsView" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
+  <Grid x:Name="SettingsRoute" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <Border x:Name="SettingsHeader" Background="{StaticResource DaemonBackground}" BorderBrush="{StaticResource DaemonBorder}" BorderThickness="0,0,0,1">
+    <Grid MaxWidth="648" Padding="20,8,20,8" RowSpacing="4">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid ColumnSpacing="10">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Image x:Name="SettingsIcon" Width="28" Height="28" AutomationProperties.AccessibilityView="Raw"/>
+      <TextBlock Grid.Column="1" Text="Settings" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
+      <Button x:Name="SettingsSearchToggle" Grid.Column="2" Width="44" Height="44" Padding="0" CornerRadius="7" Background="Transparent" BorderThickness="0"
+              AutomationProperties.Name="Search settings" ToolTipService.ToolTip="Search settings">
+       <FontIcon x:Name="SettingsSearchGlyph" Glyph="&#xE721;" FontSize="18"/>
+      </Button>
+     </Grid>
+     <Grid x:Name="SettingsSearchDrawer" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,6">
+      <TextBox x:Name="SettingsSearchQuery" PlaceholderText="Search all settings…" AutomationProperties.Name="Search all settings" MaxLength="100"
+               MinHeight="44" Padding="38,10,8,10" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" Background="{StaticResource DaemonSurface}"/>
+      <FontIcon Glyph="&#xE721;" FontSize="15" Margin="13,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                Foreground="{StaticResource DaemonMuted}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+     </Grid>
+    </Grid>
+   </Border>
+   <ScrollViewer x:Name="SettingsView" Grid.Row="1" HorizontalContentAlignment="Stretch"
                 HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
    <Grid>
    <Grid x:Name="SettingsColumn" MaxWidth="648" Padding="20,22,20,40">
-    <StackPanel Spacing="16">
+    <StackPanel x:Name="SettingsCards" Spacing="16">
      <StackPanel Spacing="10" Margin="0,0,0,2">
       <Button x:Name="SettingsBack" Content="←  Back to conversation" AutomationProperties.Name="Back to conversation"/>
       <TextBlock Text="Manage your connections, account, and security." Foreground="{StaticResource DaemonMuted}"/>
@@ -218,7 +240,7 @@
          <Grid ColumnSpacing="10">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <StackPanel VerticalAlignment="Center" Spacing="3">
-           <TextBlock Text="Allowance" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
+           <TextBlock x:Name="AllowanceHeading" Text="Allowance" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"/>
            <TextBlock x:Name="AllowanceFreshness" FontSize="12" Foreground="{StaticResource DaemonMuted}" Visibility="Collapsed"/>
           </StackPanel>
           <Button x:Name="RefreshAllowance" Grid.Column="1" Content="↻" MinWidth="44" AutomationProperties.Name="Refresh allowance" ToolTipService.ToolTip="Refresh allowance"/>
@@ -226,7 +248,7 @@
          <TextBlock x:Name="AllowanceMessage" Foreground="{StaticResource DaemonMuted}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
          <StackPanel x:Name="AllowanceWindows" Spacing="10" Visibility="Collapsed"/>
          <Button x:Name="UsageHistory" Content="View usage history"/>
-         <Expander Header="About allowance"><TextBlock Text="Codex reports allowance for the selected ChatGPT connection. Windows may not cover every ChatGPT feature or Daemon-specific limit. Refresh failures retain explicitly marked last-known values; they do not create another connection."/></Expander>
+         <Expander x:Name="AboutAllowance" Header="About allowance"><TextBlock Text="Codex reports allowance for the selected ChatGPT connection. Windows may not cover every ChatGPT feature or Daemon-specific limit. Refresh failures retain explicitly marked last-known values; they do not create another connection."/></Expander>
         </StackPanel>
        </Border>
        <Border x:Name="ResetsSection" Visibility="Collapsed" BorderBrush="{StaticResource DaemonBorder}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
@@ -264,11 +286,11 @@
         <Button x:Name="CheckBraveKey"><TextBlock Text="Check connection"/></Button>
         <Button x:Name="RemoveBraveKey"><TextBlock Text="Remove key"/></Button>
        </StackPanel>
-       <Expander Header="Search budget">
+       <Expander x:Name="SearchBudget" Header="Search budget">
         <StackPanel Spacing="10">
          <ToggleSwitch x:Name="BudgetEnabled" Header="Limit searches"/>
          <NumberBox x:Name="BudgetMaximum" Header="Maximum searches" Minimum="1" Maximum="1000000" SpinButtonPlacementMode="Compact"/>
-         <ComboBox x:Name="BudgetPeriod" Header="Period"><ComboBoxItem Content="daily"/><ComboBoxItem Content="weekly"/><ComboBoxItem Content="monthly"/></ComboBox>
+         <ComboBox x:Name="BudgetPeriod" Header="Period"><ComboBoxItem Content="Day" Tag="day"/><ComboBoxItem Content="Calendar month" Tag="month"/></ComboBox>
          <TextBox x:Name="BudgetTimezone" Header="IANA timezone"/>
          <Button x:Name="SaveBudget" Content="Save budget"/>
         </StackPanel>
@@ -323,9 +345,18 @@
       </StackPanel>
      </ContentControl>
     </StackPanel>
+    <StackPanel x:Name="SettingsSearchResults" Visibility="Collapsed" Spacing="10">
+     <Grid ColumnSpacing="8">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock Text="Search results" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+      <TextBlock x:Name="SettingsSearchCount" Grid.Column="1" Foreground="{StaticResource DaemonMuted}" AutomationProperties.LiveSetting="Polite"/>
+     </Grid>
+     <StackPanel x:Name="SettingsSearchRows" Spacing="4"/>
+    </StackPanel>
    </Grid>
    </Grid>
-  </ScrollViewer>
+   </ScrollViewer>
+  </Grid>
    </Grid>
   </ContentControl>
   <Button x:Name="SidebarBackdrop" Grid.Row="1" Grid.Column="1" Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#A0000000" BorderThickness="0" CornerRadius="0" IsTabStop="False" AllowFocusOnInteraction="False" AutomationProperties.AccessibilityView="Raw"/>

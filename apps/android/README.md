@@ -24,6 +24,10 @@ Do not restart the shared adb server or operate on another task's emulator.
 
 Settings uses a grouped overview with individual pages. Back from a Settings page
 returns to its row; Back from usage history returns to the provider's Settings page.
+The overview's magnifier searches all Settings pages by name and safe display value,
+including partial words and common typos. Search runs locally and does not index
+passwords, keys, editor drafts or saved memory text. Opening a result reveals the
+setting without running its action.
 Settings → Themes switches the palette and matching launcher icon on this device,
 independently of the signed-in account. Red fox is the clean-install default.
 The other themes are Pine marten, Arctic hare, Snow leopard, Mottled cat, and
@@ -69,12 +73,14 @@ Install both debug APKs on the owned emulator, reverse only its port, and run:
 ```sh
 adb -s "$OWNED_SERIAL" reverse tcp:19371 tcp:19371
 adb -s "$OWNED_SERIAL" shell am instrument -w -r -e agentFixture http://127.0.0.1:19371/ com.everyonesoftware.daemon.test/androidx.test.runner.AndroidJUnitRunner > "$RESULT_LOG" 2>&1
-node apps/android/verify-instrumentation.mjs "$RESULT_LOG" 14
+node apps/android/verify-instrumentation.mjs "$RESULT_LOG" 15
 ```
 
 The full suite requires `agentFixture`; omitting it must not report a false pass.
 The conversation drawer regression exercises the local saved-title filter, focus,
 Escape, and reset after starting a new conversation using on-device MockWebServer.
+The Settings search regression uses MockWebServer to verify a live saved timezone,
+typo matching, focus, exact-row navigation, and no requests during search.
 The search permission test registers a disposable account and uses ordinary Send
 for both a model-proposed search and a reply without tools. It exercises inline
 approval, grant readback, revocation and Cancel against the real router, using

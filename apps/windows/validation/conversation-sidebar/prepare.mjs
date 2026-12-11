@@ -26,3 +26,4 @@ replace('Program.cs', '_=window.CheckOnStartupAsync();', '');
 replace('MainWindow.cs', 'root.Loaded+=async(_,_)=>await GuardAsync(RestoreAsync);', 'root.Loaded+=(_,_)=>root.DispatcherQueue.TryEnqueue(async()=>await RunSidebarFixtureAsync());');
 replace('MainWindow.Appearance.cs', 'appearance = LocalSettings.Appearance;', 'appearance = new(Path.Combine(Environment.GetEnvironmentVariable("DAEMON_STARTUP_DIAGNOSTICS")!, "appearance.txt"));');
 fs.copyFileSync(path.join(here, 'SidebarFixture.cs'), path.join(targetRoot, 'Daemon.App', 'SidebarFixture.cs'));
+fs.copyFileSync(path.join(here, 'SettingsSearchFixture.cs'), path.join(targetRoot, 'Daemon.App', 'SettingsSearchFixture.cs'));
