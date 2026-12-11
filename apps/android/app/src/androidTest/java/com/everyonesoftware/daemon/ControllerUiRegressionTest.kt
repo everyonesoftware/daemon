@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -159,19 +160,31 @@ class ControllerUiRegressionTest {
  @Test fun edgeToEdgeConversationDrawerOpensWithMenuTapButNotBySwiping() {
   Fixture(edgeToEdgeChat=true).use { fixture ->
    val menu=compose.onNodeWithContentDescription("Conversations")
-   val statusBarBottom=compose.runOnIdle {
+   val windowInsets=compose.runOnIdle {
     checkNotNull(ViewCompat.getRootWindowInsets(compose.activity.window.decorView))
-     .getInsets(WindowInsetsCompat.Type.statusBars()).top
    }
+   val statusBarBottom=windowInsets.getInsets(WindowInsetsCompat.Type.statusBars()).top
    assertTrue("Test requires a visible status bar",statusBarBottom>0)
    val menuTop=menu.fetchSemanticsNode().boundsInWindow.top
    assertTrue("Menu starts at $menuTop px, behind the status bar ending at $statusBarBottom px",menuTop>=statusBarBottom)
    val drawerAction=compose.onNodeWithContentDescription("Search conversations")
+   val leftInset=windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout()).left
+   if(InstrumentationRegistry.getArguments().getString("requireLeftCutout")=="true") {
+    assertTrue("Test requires a left display cutout",leftInset>0)
+   }
+   fun assertNoDrawerInCutoutMargin() {
+    if(leftInset==0) return
+    val background=compose.runOnIdle { DaemonAppearance(compose.activity).current.background }
+    val pixels=compose.onRoot().captureToImage().toPixelMap()
+    assertEquals("Closed drawer must not paint in the left safe-area margin",
+     background,pixels[leftInset-1,pixels.height/4])
+   }
    fun swipeTowardConversations() {
     compose.onRoot().performTouchInput {
      swipe(Offset(width * 0.05f, height * 0.45f), Offset(width * 0.85f, height * 0.45f))
     }
    }
+   assertNoDrawerInCutoutMargin()
    drawerAction.assertIsNotDisplayed()
    swipeTowardConversations()
    drawerAction.assertIsNotDisplayed()
@@ -185,6 +198,7 @@ class ControllerUiRegressionTest {
    swipeTowardConversations()
    drawerAction.assertIsNotDisplayed()
    compose.onNodeWithTag("settings-detail").assertIsDisplayed()
+   assertNoDrawerInCutoutMargin()
   }
  }
  @OptIn(ExperimentalTestApi::class)

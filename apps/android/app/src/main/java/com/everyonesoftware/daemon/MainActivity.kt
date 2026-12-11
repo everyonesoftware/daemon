@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -168,8 +169,9 @@ class MainActivity: ComponentActivity() {
  val conversations=remember(state.conversations,filter) {
   if(filter.isEmpty()) state.conversations else state.conversations.filter { it.drawerTitle().contains(filter,ignoreCase=true) }
  }
+ // Keep the sliding sheet inside the safe area, even when a landscape cutout leaves space beside it.
  // Open only from the Conversations button; preserve swipe and scrim dismissal when open.
- ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=state.screen=="chat" && drawer.isOpen,drawerContent={ ModalDrawerSheet(
+ ModalNavigationDrawer(modifier=Modifier.clipToBounds(),drawerState=drawer,gesturesEnabled=state.screen=="chat" && drawer.isOpen,drawerContent={ ModalDrawerSheet(
   drawerContainerColor=MaterialTheme.colorScheme.surface,
   modifier=Modifier.onPreviewKeyEvent { event ->
    if(event.key!=Key.Escape || !drawer.isOpen) false
