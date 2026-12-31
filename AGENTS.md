@@ -6,7 +6,7 @@ Daemon is a private household chat service with native Android/Windows clients a
 
 - `apps/android/`: native Kotlin/Compose client; read its build and validation instructions before edits.
 - `apps/windows/`: native WinUI 3 client and platform-independent C# protocol/update tests; read its build and validation instructions.
-- `scripts/`: pinned runtime installation, native release orchestration, publication/readback and Services notification tools.
+- `scripts/`: pinned runtime installation, native release orchestration, publication/readback tools.
 - `tests/`: Node protocol/browser/release checks. Browser tooling is locked under `tests/browser-tools/`.
 - `docs/NATIVE-CLIENT-CONTRACT.md`: native design, protocol, lifecycle and publication boundaries.
 

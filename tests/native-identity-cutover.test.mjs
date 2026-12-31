@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createPayload } from '../scripts/publish-notification.mjs';
 import { discover, discoverHistorical, publishInventory, verifyPlatform, sha256 } from '../scripts/native-release.mjs';
 import { renderDownloads, refresh } from '../scripts/current-downloads.mjs';
 import { select } from '../scripts/native-selection.mjs';
@@ -129,14 +128,4 @@ test('Current downloads never rewrites a historical release description even if 
   assert.equal(refresh({remote,publish:true}).tag,'v0.1.8');
   assert.match(current.body,/Daemon-android-0\.1\.8\.apk/);
   assert.equal(historical.body,'Historical text');
-});
-
-test('unchanged Services envelope captures the real Daemon package and source repository identities',()=>{
-  const env={PUBLISHED_TAGS:'ghcr.io/everyonesoftware/daemon:8\nghcr.io/everyonesoftware/daemon:latest',PUBLISHED_DIGEST:digest,APP_VERSION:'8',GITHUB_REPOSITORY:'EveryoneSoftware/daemon',GITHUB_SHA:commit,GITHUB_REF:'refs/heads/main',GITHUB_RUN_ID:'10',GITHUB_RUN_ATTEMPT:'1'};
-  const payload=createPayload(env,'2026-01-01T00:00:00.000Z');
-  assert.equal(payload.repository,'ghcr.io/everyonesoftware/daemon');
-  assert.equal(payload.sourceRepository,env.GITHUB_REPOSITORY);
-  assert.equal(payload.runUrl,'https://github.com/EveryoneSoftware/daemon/actions/runs/10');
-  assert.deepEqual(payload.tags,['8','latest']);
-  assert.equal(payload.digest,digest);
 });
