@@ -292,12 +292,23 @@ func writeChatProviderError(w http.ResponseWriter, err error) {
 		writeChatError(w, http.StatusServiceUnavailable, "The Codex connection could not complete this request. Check Settings and try again.")
 		return
 	}
+	if errors.Is(err, errClaudeNotConnected) {
+		writeChatJSON(w, http.StatusUnauthorized, map[string]string{"error": "Reconnect Claude in Settings to continue.", "action": "reauthorize"})
+		return
+	}
+	if errors.Is(err, errClaudeRuntime) {
+		writeChatError(w, http.StatusServiceUnavailable, "Claude Code could not complete this request. Check Settings and try again.")
+		return
+	}
 	var failure *providerFailure
 	if !errors.As(err, &failure) {
 		writeChatError(w, http.StatusBadGateway, "The model provider could not complete this request.")
 		return
 	}
 	switch failure.errorCode {
+	case "claude_usage_limit":
+		writeChatJSON(w, http.StatusTooManyRequests, map[string]string{"error": "The Claude plan usage limit has been reached.", "action": "manage_usage"})
+		return
 	case "subscription_sharing_usage_limit_exceeded", "usage_limit_exceeded":
 		writeChatJSON(w, http.StatusTooManyRequests, map[string]string{
 			"error":  "The ChatGPT plan usage limit has been reached.",

@@ -182,6 +182,7 @@ type userScopedProvider struct {
 	baseAuth *siwcService
 	accounts *accountStore
 	usage    *usageService
+	claude   *claudeService
 }
 
 func (p *userScopedProvider) service(ctx context.Context) (*siwcService, error) {
@@ -193,6 +194,16 @@ func (p *userScopedProvider) service(ctx context.Context) (*siwcService, error) 
 }
 
 func (p *userScopedProvider) configured() bool { return true }
+
+// claudeSelected routes to Claude when the account chose it. A signed-out
+// Claude connection then fails rather than silently using another provider.
+func (p *userScopedProvider) claudeSelected(ctx context.Context) (*claudeProvider, bool) {
+	user, ok := currentAuthUser(ctx)
+	if !ok || !p.claude.selected(user) {
+		return nil, false
+	}
+	return &claudeProvider{service: p.claude, user: user}, true
+}
 
 func (p *userScopedProvider) oauthSelected(ctx context.Context) (*siwcService, bool) {
 	service, err := p.service(ctx)
@@ -210,6 +221,9 @@ func (p *userScopedProvider) oauthSelected(ctx context.Context) (*siwcService, b
 }
 
 func (p *userScopedProvider) complete(ctx context.Context, messages []chatMessage, model string) (string, error) {
+	if claude, selected := p.claudeSelected(ctx); selected {
+		return claude.complete(ctx, messages, model)
+	}
 	if service, selected := p.oauthSelected(ctx); selected {
 		return (&codexProvider{auth: service, defaultModel: strings.TrimSpace(os.Getenv("LLM_MODEL"))}).complete(ctx, messages, model)
 	}
@@ -220,6 +234,9 @@ func (p *userScopedProvider) complete(ctx context.Context, messages []chatMessag
 }
 
 func (p *userScopedProvider) models(ctx context.Context) ([]modelOption, error) {
+	if claude, selected := p.claudeSelected(ctx); selected {
+		return claude.models(ctx)
+	}
 	if service, selected := p.oauthSelected(ctx); selected {
 		return service.availableModels(ctx)
 	}

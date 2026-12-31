@@ -121,9 +121,10 @@ hosted runner's sandbox startup passed.
 
 ## Usage history in Settings
 
-Choose **View usage history** in the ChatGPT allowance or Brave Search usage
-section. Each popup shows only that provider, with **24 hours**, **1 week**, and
-**Entire period** views. ChatGPT quota windows can be selected independently.
+Choose **View usage history** in the ChatGPT allowance, Claude plan usage, or
+Brave Search usage section. Each popup shows only that provider, with
+**24 hours**, **1 week**, and **Entire period** views. ChatGPT and Claude quota
+windows can be selected independently.
 Milestone dots support hover, drag, tap-to-pin, and keyboard inspection.
 
 ChatGPT allowance observations are collected about once per minute while the
@@ -133,6 +134,11 @@ earlier unrecorded history and collection gaps are not reconstructed. Brave
 remaining-search history is reconstructed from the account's successful-request
 ledger and requires an enabled Daemon cap; it is not Brave's billing balance.
 History reads never issue Brave searches or model requests.
+
+Claude plan readings are collected about every five minutes for accounts signed
+in to Claude, using Claude Code's `/usage` command, which makes no model request
+and uses no plan allowance. They cover all use of the plan, not only Daemon.
+They are retained for 90 days, and a gap of more than 16 minutes is shown as one.
 
 Visible Settings and popups refresh allowance/history about once per minute.
 The main forecast uses covered portions of a rolling 24-hour window, including
@@ -420,7 +426,8 @@ The image includes the official **Codex CLI 0.167.2** (`rust-v0.167.2`)
 standalone Linux musl binary at `/usr/local/bin/codex`. It owns the server-side
 ChatGPT connection used for inference and allowance. No Codex install on the
 host/laptop, Node/npm, Rust toolchain, or additional published port is required.
-The runtime remains distroless and runs as UID/GID `65532:65532` with the existing
+The runtime is Debian slim (see [Claude connection](#claude-connection) for why) and runs as
+UID/GID `65532:65532` with the existing
 `/data` mount. An unavailable quota snapshot does not itself disable inference;
 an unavailable Codex runtime or expired sign-in does prevent ChatGPT requests.
 
@@ -463,7 +470,7 @@ installer changes. Both musl executables were inspected as statically linked ELF
 binaries; no dynamic loader or shared-library runtime is added. Daemon is not a
 general Codex coding/terminal environment: ordinary chat must not acquire local
 tools, and research remains limited to Daemon's consented, validated public-web
-functions. The existing distroless image has no shell or general coding tools.
+functions. The image's shell is not exposed to any model.
 
 Operators should update the pin and hashes together after reviewing the official
 release, then rerun protocol compatibility and image checks on both supported
@@ -494,6 +501,32 @@ preserves a working account, password-confirmed switching, and unified disconnec
 It checks narrow phone layouts and makes no live OpenAI requests. Both browser
 checks are required release-workflow gates. Real provider sign-in remains a
 separate, user-approved validation step.
+
+## Claude connection
+
+Settings → Claude Connection lets an account use its own Claude subscription instead of API
+credits, through Anthropic's unmodified Claude Code. It needs the Linux server (amd64 or arm64).
+
+- **Download on first use.** Claude Code is not in the image. The first sign-in downloads the
+  pinned release (about 320 MB) from Anthropic, verifies its SHA-256, and keeps it in
+  `/data/runtime/`. The image never self-updates it; change the version and both checksums in
+  `claude_runtime.go` together after checking the release's signed manifest.
+- **Sign-in.** Open the sign-in page from Settings, approve access, and paste the code back into
+  Daemon. The server passes the code to Claude Code and does not store it. Claude Code keeps its
+  credentials under `/data/account-data/<userID>/claude/`, separately for each Daemon account.
+  They are readable by anyone who can read `/data`, so protect it and its backups.
+- **Use.** Turn on **Use Claude for new messages** to route that account's chats to Claude.
+  There is no automatic fallback to ChatGPT if Claude is signed out or over its limit.
+- **Tools.** Claude Code's own tools, settings and slash commands are disabled. The only tools
+  offered are Daemon's consented web search and fetch, and search permissions apply unchanged.
+- **Usage.** Settings shows the last plan reading, taken at sign-in, about every five minutes
+  after that and with each reply. The readings build the Claude usage history chart.
+- **Terms.** Each person must sign in with their own subscription. Anthropic's published terms do
+  not clearly say whether a custom chat interface over Claude Code is allowed; check them before
+  offering this to other people.
+
+The runtime image is Debian slim rather than distroless because Claude Code's Linux build needs
+glibc.
 
 ## Host-accessible data storage
 

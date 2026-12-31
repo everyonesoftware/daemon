@@ -82,8 +82,13 @@ public sealed class AgentClient : IDisposable
         if (response.StatusCode == HttpStatusCode.Unauthorized && !captureSession)
         {
             var error = await ReadErrorAsync(response, linked.Token);
-            if (error.Action == "reauthorize") throw new AgentException("Reconnect ChatGPT in Settings. Your Daemon session is still signed in.", 401);
-            bool confirmation = path is "/api/auth/password" or "/api/auth/disconnect" or "/api/auth/profiles/active";
+            if (error.Action == "reauthorize")
+            {
+                string provider = error.Error?.StartsWith("Reconnect Claude", StringComparison.Ordinal) == true ? "Claude" : "ChatGPT";
+                throw new AgentException($"Reconnect {provider} in Settings. Your Daemon session is still signed in.", 401);
+            }
+            bool confirmation = path is "/api/auth/password" or "/api/auth/disconnect" or "/api/auth/profiles/active"
+                or "/api/claude/disconnect";
             bool sessionRejected = error.Error is "Sign in to continue." or "Sign in again before changing your password." or "Sign in again and confirm your current Agent password.";
             if (!confirmation || sessionRejected)
             {

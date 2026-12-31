@@ -109,7 +109,12 @@ func newResearchModelSession(ctx context.Context, p modelProvider, messages []ch
 		return &researchChatSession{v, items}, nil
 	case *codexProvider:
 		return newCodexModelSession(ctx, v, messages, model)
+	case *claudeProvider:
+		return newClaudeModelSession(ctx, v, messages, model)
 	case *userScopedProvider:
+		if claude, selected := v.claudeSelected(ctx); selected {
+			return newResearchModelSession(ctx, claude, messages, model)
+		}
 		if service, selected := v.oauthSelected(ctx); selected {
 			defaultModel := ""
 			if v.api != nil {
@@ -473,6 +478,9 @@ func (s *researchService) run(ctx context.Context, t *researchTask, p modelProvi
 	codex, isCodex := session.(*codexModelSession)
 	if isCodex {
 		defer codex.close()
+	}
+	if claude, ok := session.(*claudeModelSession); ok {
+		defer claude.close()
 	}
 	// Legacy in-package fixture tasks may be constructed directly. Production
 	// tasks always carry their immutable, account-scoped client snapshot.

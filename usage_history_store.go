@@ -46,13 +46,7 @@ func (s *usageService) recordHistory(ctx context.Context, entry *usageSession) e
 	for _, w := range entry.view.Snapshot.Windows {
 		key := []any{entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey, w.ID}
 		p := lifetimeSample{at: entry.view.Snapshot.FetchedAt, balance: 100 - w.UsedPercent, minutes: w.WindowMinutes, reset: w.ResetAt}
-		// Advance the checkpoint first so the raw insert trigger queues only
-		// observations the lifetime recorder has not already handled.
-		if err = recordUsageLifetime(ctx, tx, key, p); err != nil {
-			return errUsageHistoryUnavailable
-		}
-		_, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO usage_observations(user_id,profile_id,connection_id,identity_key,window_id,label,minutes,at,remaining,reset_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey, w.ID, w.Label, p.minutes, p.at, p.balance, p.reset)
-		if err != nil {
+		if err = insertUsageObservation(ctx, tx, key, w.Label, p); err != nil {
 			return errUsageHistoryUnavailable
 		}
 	}
@@ -63,6 +57,18 @@ func (s *usageService) recordHistory(ctx context.Context, entry *usageSession) e
 		return errUsageHistoryUnavailable
 	}
 	return nil
+}
+
+// insertUsageObservation stores one reading; key is the usage_lifetime_heads scope.
+func insertUsageObservation(ctx context.Context, tx *sql.Tx, key []any, label string, p lifetimeSample) error {
+	// Advance the checkpoint first so the raw insert trigger queues only
+	// observations the lifetime recorder has not already handled.
+	if err := recordUsageLifetime(ctx, tx, key, p); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO usage_observations(user_id,profile_id,connection_id,identity_key,window_id,label,minutes,at,remaining,reset_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		append(append([]any{}, key...), label, p.minutes, p.at, p.balance, p.reset)...)
+	return err
 }
 
 func (s *usageService) history(entry *usageSession, rangeID, windowID string) (usageHistory, error) {
@@ -77,28 +83,43 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 		return h, nil
 	}
 	args := []any{entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey}
+	args, start, err := s.readObservations(&h, args, rangeID, windowID)
+	if err != nil || h.WindowID == "" {
+		return h, err
+	}
+	h.Stale = s.now().Unix()-h.ObservedAt > h.GapSeconds || (h.ResetAt > 0 && h.ResetAt <= s.now().Unix()) || entry.view.State != "connected" || entry.view.Error != ""
+	h.Warning = entry.view.Error
+	if err = s.historySessions(&h, args, start); err != nil {
+		return h, err
+	}
+	return h, nil
+}
+
+// readObservations fills h from one account scope. It returns the selected window's scope and
+// the range start for session estimates; h.WindowID stays empty when nothing was recorded.
+func (s *usageService) readObservations(h *usageHistory, args []any, rangeID, windowID string) ([]any, int64, error) {
 	const scope = `user_id=? AND profile_id=? AND connection_id=? AND identity_key=?`
 	// Only windows from the newest observed snapshot are selectable.
 	rows, err := s.accounts.db.Query(`SELECT window_id,label,minutes FROM usage_observations WHERE `+scope+` AND at=(SELECT MAX(at) FROM usage_observations WHERE `+scope+`) ORDER BY minutes DESC,window_id`, append(append([]any{}, args...), args...)...)
 	if err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	for rows.Next() {
 		var w usageHistoryWindow
 		var minutes int64
 		if rows.Scan(&w.ID, &w.Label, &minutes) != nil {
 			rows.Close()
-			return h, errUsageHistoryUnavailable
+			return nil, 0, errUsageHistoryUnavailable
 		}
 		h.Windows = append(h.Windows, w)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	if len(h.Windows) == 0 {
-		return h, nil
+		return nil, 0, nil
 	}
 	if windowID == "" {
 		windowID = h.Windows[0].ID
@@ -110,24 +131,24 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 		}
 	}
 	if !found {
-		return h, errors.New("Select a valid quota window.")
+		return nil, 0, errors.New("Select a valid quota window.")
 	}
 	h.WindowID = windowID
 	args = append(args, windowID)
 	var remaining float64
 	var minutes int64
 	if err = s.accounts.db.QueryRow(`SELECT at,remaining,reset_at,minutes FROM usage_observations WHERE `+scope+` AND window_id=? ORDER BY at DESC LIMIT 1`, args...).Scan(&h.ObservedAt, &remaining, &h.ResetAt, &minutes); err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	h.RemainingPercent = &remaining
 	if h.ResetAt > 0 && minutes > 0 {
 		h.PeriodStart = h.ResetAt - minutes*60
 	}
 	if h.LifetimeAverage, err = readUsageLifetime(s.accounts.db, args, minutes); err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	if err = s.accounts.db.QueryRow(`SELECT MIN(at) FROM usage_observations WHERE `+scope+` AND window_id=?`, args...).Scan(&h.TrackingStartedAt); err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	start, _ := historyRangeStart(rangeID, s.now(), h.PeriodStart)
 	// Include nearby real observations before the range for forecast baselines.
@@ -137,7 +158,7 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 	var count int64
 	countArgs := append(append([]any{}, args...), start, s.now().Unix())
 	if err = s.accounts.db.QueryRow(`SELECT COUNT(*) FROM usage_observations WHERE `+scope+` AND window_id=? AND at>=? AND at<=?`, countArgs...).Scan(&count); err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	if count > 4096 {
 		bucket = (s.now().Unix()-start)/4095 + 1
@@ -146,20 +167,20 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 	pointArgs = append(pointArgs, args...)
 	rows, err = s.accounts.db.Query(`SELECT at,remaining,reset_at FROM usage_observations WHERE at IN (SELECT MAX(at) FROM usage_observations WHERE `+scope+` AND window_id=? AND at>=? AND at<=? GROUP BY (at-?)/?) AND `+scope+` AND window_id=? ORDER BY at LIMIT 4096`, pointArgs...)
 	if err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	for rows.Next() {
 		var p usageHistoryPoint
 		if rows.Scan(&p.At, &p.RemainingPercent, &p.ResetAt) != nil {
 			rows.Close()
-			return h, errUsageHistoryUnavailable
+			return nil, 0, errUsageHistoryUnavailable
 		}
 		h.Points = append(h.Points, p)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	// Forecasts use recent raw observations, not display-range buckets. Keeping
 	// the newest bounded suffix preserves genuine gaps without introducing gaps
@@ -167,25 +188,20 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 	forecastArgs := append(append([]any{}, args...), s.now().Add(-24*time.Hour).Unix()-h.GapSeconds, s.now().Unix())
 	rows, err = s.accounts.db.Query(`SELECT at,remaining,reset_at,minutes FROM (SELECT at,remaining,reset_at,minutes FROM usage_observations WHERE `+scope+` AND window_id=? AND at>=? AND at<=? ORDER BY at DESC LIMIT 4096) ORDER BY at`, forecastArgs...)
 	if err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
 	for rows.Next() {
 		var p usageHistoryPoint
 		if rows.Scan(&p.At, &p.RemainingPercent, &p.ResetAt, &p.WindowMinutes) != nil {
 			rows.Close()
-			return h, errUsageHistoryUnavailable
+			return nil, 0, errUsageHistoryUnavailable
 		}
 		h.ForecastPoints = append(h.ForecastPoints, p)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return h, errUsageHistoryUnavailable
+		return nil, 0, errUsageHistoryUnavailable
 	}
-	h.Stale = s.now().Unix()-h.ObservedAt > h.GapSeconds || (h.ResetAt > 0 && h.ResetAt <= s.now().Unix()) || entry.view.State != "connected" || entry.view.Error != ""
-	h.Warning = entry.view.Error
-	if err = s.historySessions(&h, args, start+h.GapSeconds); err != nil {
-		return h, err
-	}
-	return h, nil
+	return args, start + h.GapSeconds, nil
 }

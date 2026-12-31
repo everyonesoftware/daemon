@@ -13,13 +13,15 @@ public sealed partial class MainWindow
 {
     private Action? dismissUsageHistory;
 
-    private async Task ShowUsageHistoryAsync(bool research)
+    private async Task ShowUsageHistoryAsync(bool research, bool fromClaude = false)
     {
+        // Claude history is account-wide and needs no ChatGPT profile.
+        bool chatgpt = !research && !fromClaude;
         var c = Need();
         long epoch = accountEpoch;
         string profile = activeProfile;
-        if (!research && profile == "") throw new AgentException("Select an active ChatGPT account first.");
-        string title = research ? "Brave Search usage" : "ChatGPT usage";
+        if (chatgpt && profile == "") throw new AgentException("Select an active ChatGPT account first.");
+        string title = fromClaude ? "Claude usage" : research ? "Brave Search usage" : "ChatGPT usage";
 
         (string Id, string Label)[] rangeOptions = [("24h", "24 hours"), ("week", "1 week"), ("period", "Entire period")];
         var selectedRange = rangeOptions[0];
@@ -82,7 +84,7 @@ public sealed partial class MainWindow
         JsonNode? lastResult = null;
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMinutes(1);
-        bool OwnsDialog() => open && !dismissed.Task.IsCompleted && IsCurrentSession(c, epoch) && (research || activeProfile == profile);
+        bool OwnsDialog() => open && !dismissed.Task.IsCompleted && IsCurrentSession(c, epoch) && (!chatgpt || activeProfile == profile);
         async Task Read(bool refresh = false)
         {
             if (!OwnsDialog()) return;
@@ -101,9 +103,10 @@ public sealed partial class MainWindow
             try
             {
                 string query = "range=" + Wire.Segment(rangeId);
-                if (!research)
-                    query += "&profile_id=" + Wire.Segment(profile) + (selectedWindow == "" ? "" : "&window_id=" + Wire.Segment(selectedWindow));
-                var result = await c.GetAsync((research ? "/api/research/history?" : "/api/usage/history?") + query, request.Token);
+                if (chatgpt) query += "&profile_id=" + Wire.Segment(profile);
+                if (!research && selectedWindow != "") query += "&window_id=" + Wire.Segment(selectedWindow);
+                string route = research ? "/api/research/history?" : fromClaude ? "/api/claude/history?" : "/api/usage/history?";
+                var result = await c.GetAsync(route + query, request.Token);
                 if (!OwnsRead()) return;
                 var model = UsageHistoryChart.Create(result, rangeId, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
                 if (!research)
@@ -174,7 +177,7 @@ public sealed partial class MainWindow
         };
         var overlay = C<Grid>("UsageHistoryOverlay");
         var shellContent = C<ContentControl>("ShellContent");
-        var launcher = C<Button>(research ? "ResearchHistory" : "UsageHistory");
+        var launcher = C<Button>(research ? "ResearchHistory" : fromClaude ? "ClaudeHistory" : "UsageHistory");
         dismissUsageHistory = Dismiss;
         root.SizeChanged += resize;
         try
@@ -227,8 +230,9 @@ public sealed partial class MainWindow
         string warning = result.Text("warning");
         if (warning == "" && model.Outdated)
             warning = model.ReadingAge is long age ? $"Allowance last checked {HistoryDuration(age)} ago; current allowance may have changed." : "Last-known observations; current allowance may have changed.";
-        if (warning == "" && model.ReadingAge is > 60)
-            warning = $"Allowance last checked {HistoryDuration(model.ReadingAge.Value)} ago; updates are delayed.";
+        // Claude is sampled every five minutes, so a few minutes of age is not a delay.
+        if (warning == "" && model.ReadingAge > (result.Text("provider") == "claude" ? 360 : 60))
+            warning = $"Allowance last checked {HistoryDuration(model.ReadingAge!.Value)} ago; updates are delayed.";
         if (warning != "") display.Children.Add(UsageHistoryPlot.Label(warning, 12, UsageHistoryPlot.Amber));
 
         bool hasPlot = model.Segments.Length > 0 && (!model.Ledger || model.Remaining.HasValue);

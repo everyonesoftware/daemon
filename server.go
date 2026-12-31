@@ -15,16 +15,19 @@ import (
 // The server command owns their lifetime; isolated test routers do not leak them.
 type applicationServer struct {
 	http.Handler
-	usage *usageService
+	usage  *usageService
+	claude *claudeService
 }
 
 func (s *applicationServer) startBackground() {
 	if s.usage != nil {
 		s.usage.startSampler(time.Minute)
 	}
+	s.claude.startSampler(10*time.Second, claudeSampleInterval)
 }
 
 func (s *applicationServer) close() {
+	s.claude.close()
 	if s.usage != nil {
 		s.usage.close()
 	}
@@ -40,6 +43,7 @@ func newServerWithResearchWebFactory(factory func(string) *researchWeb) http.Han
 	apiProvider := newModelProviderFromEnv()
 	mux := http.NewServeMux()
 	var usage *usageService
+	var claude *claudeService
 	registerWebAssetRoutes(mux)
 	dataDir := strings.TrimSpace(os.Getenv("APP_DATA_DIR"))
 	if dataDir == "" {
@@ -53,7 +57,10 @@ func newServerWithResearchWebFactory(factory func(string) *researchWeb) http.Han
 		usage = registerUsageRoutes(mux, accounts, siwc)
 		accounts.codex = usage
 		usage.registerAuth(mux)
-		provider := &userScopedProvider{api: apiProvider, baseAuth: siwc, accounts: accounts, usage: usage}
+		claude = newClaudeService(accounts)
+		claude.history = usage
+		claude.register(mux)
+		provider := &userScopedProvider{api: apiProvider, baseAuth: siwc, accounts: accounts, usage: usage, claude: claude}
 		mux.HandleFunc("POST /api/auth/register", accounts.registerHandler)
 		mux.HandleFunc("POST /api/auth/login", accounts.loginHandler)
 		mux.HandleFunc("POST /api/auth/logout", accounts.logoutHandler)
@@ -105,5 +112,5 @@ func newServerWithResearchWebFactory(factory func(string) *researchWeb) http.Han
 		}
 		_, _ = fmt.Fprint(w, strings.ReplaceAll(homePage, "{{APP_VERSION}}", html.EscapeString(version)))
 	})
-	return &applicationServer{Handler: mux, usage: usage}
+	return &applicationServer{Handler: mux, usage: usage, claude: claude}
 }

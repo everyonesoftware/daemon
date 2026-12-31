@@ -54,14 +54,15 @@ private val ranges = linkedMapOf("24h" to "24 hours", "week" to "1 week", "perio
   }
  }
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-  Text("ChatGPT usage", style = MaterialTheme.typography.titleLarge)
+  val provider = state.historyProvider
+  Text(if (provider == "claude") "Claude usage" else "ChatGPT usage", style = MaterialTheme.typography.titleLarge)
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
    Box(Modifier.weight(1f)) {
     if (windows.size > 1) HistorySelector("Allowance window", windows, state.historyWindow, !state.busy) {
-     controller.history("chatgpt", state.historyRange, it)
+     controller.history(provider, state.historyRange, it)
     } else windows[state.historyWindow]?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
    }
-   HistorySelector("History range", ranges, state.historyRange, !state.busy) { controller.history("chatgpt", it, state.historyWindow) }
+   HistorySelector("History range", ranges, state.historyRange, !state.busy) { controller.history(provider, it, state.historyWindow) }
   }
   if (data == null) Text(if (state.busy) "Loading history…" else "History unavailable. Choose a range to retry.")
   else key(state.historyWindow, state.historyRange) {

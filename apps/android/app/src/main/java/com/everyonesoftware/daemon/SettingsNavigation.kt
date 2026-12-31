@@ -34,6 +34,7 @@ internal enum class SettingsPage(val label: String, val icon: ImageVector, val t
  Updates("Updates", Icons.Default.GetApp, "updates"),
  Connection("Connection", Icons.Default.Dns, "connection"),
  ChatGPT("ChatGPT Connection", Icons.Default.ChatBubbleOutline, "chatgpt"),
+ Claude("Claude Connection", Icons.Default.Forum, "claude"),
  Research("Web Research", Icons.Default.Language, "research"),
  Permissions("Permissions", Icons.Default.VerifiedUser, "permissions"),
  Memory("Memory", Icons.Default.BookmarkBorder, "memory"),
@@ -43,7 +44,7 @@ internal enum class SettingsPage(val label: String, val icon: ImageVector, val t
 
 private val settingsGroups = listOf(
  "On this device" to listOf(SettingsPage.Themes, SettingsPage.Updates),
- "Connections" to listOf(SettingsPage.Connection, SettingsPage.ChatGPT, SettingsPage.Research),
+ "Connections" to listOf(SettingsPage.Connection, SettingsPage.ChatGPT, SettingsPage.Claude, SettingsPage.Research),
  "Privacy" to listOf(SettingsPage.Permissions, SettingsPage.Memory),
  "Account" to listOf(SettingsPage.Password, SettingsPage.SignOut),
 )
@@ -81,6 +82,7 @@ private val settingsGroups = listOf(
        SettingsPage.Updates -> if (update?.offer != null) "Update available" else "Version ${BuildConfig.VERSION_NAME}"
        SettingsPage.Connection -> Uri.parse(state.endpoint).host?.takeIf { it.isNotBlank() } ?: "Home server"
        SettingsPage.ChatGPT -> chatGPTStatusLabel(state)
+       SettingsPage.Claude -> claudeStatusLabel(state)
        SettingsPage.Research -> when ((state.researchSettings?.get("configured") as? JsonPrimitive)?.booleanOrNull) {
         true -> "Brave Search configured"
         false -> "Brave Search not configured"

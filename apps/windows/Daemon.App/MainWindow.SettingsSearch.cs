@@ -283,6 +283,19 @@ public sealed partial class MainWindow
         yield return Item("Use a reset", "UseReset");
         yield return Item("Reset history", "ResetHistory");
 
+        // Account email and the sign-in link are never indexed.
+        section = "Claude connection"; host = C<ContentControl>("ClaudeSection");
+        yield return Heading("claude");
+        yield return Item("Claude connection status", "RefreshClaude", ClaudeConnection.StatusLabel(claude));
+        if (claude.Flag("connected"))
+        {
+            yield return Item("Use Claude for new messages", "ClaudeActive", OnOff(claude.Flag("active")));
+            yield return Item("Plan usage", "ClaudeUsageHeading");
+            yield return Item("View Claude usage history", "ClaudeHistory");
+            yield return Item("Disconnect Claude", "ClaudeDisconnect");
+        }
+        else if (claude.Flag("supported")) yield return Item("Sign in to Claude", "ClaudeSignIn");
+
         section = "Web research"; host = C<ContentControl>("ResearchSection");
         yield return Heading("research");
         var research = researchSettings as JsonObject;

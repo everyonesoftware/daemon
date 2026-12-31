@@ -177,7 +177,7 @@ class NativeFlowTest {
    compose.onNodeWithText("Saved chat").performClick()
    compose.waitUntil(20000) { compose.onAllNodesWithText("saved answer").fetchSemanticsNodes().isNotEmpty() }
    compose.onNodeWithContentDescription("Settings").performClick()
-   listOf("Themes","Updates","Connection","ChatGPT Connection","Web Research","Permissions","Memory","Reset Password","Sign Out").forEach { section -> compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText(section)); compose.onNodeWithText(section).assertExists() }
+   listOf("Themes","Updates","Connection","ChatGPT Connection","Claude Connection","Web Research","Permissions","Memory","Reset Password","Sign Out").forEach { section -> compose.onNodeWithTag("settings-scroll").performScrollToNode(hasText(section)); compose.onNodeWithText(section).assertExists() }
    compose.onNodeWithTag("settings-scroll").performScrollToNode(hasTestTag("settings-connection"))
    compose.onNodeWithTag("settings-connection").assert(hasText("127.0.0.1"))
    compose.onNodeWithText("Brave Search API key").assertDoesNotExist()

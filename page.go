@@ -191,6 +191,10 @@ const homePage = `<!doctype html>
     .settings-card .provider-actions .send { margin: 0; }
     .danger { color: #efada5; }
     .provider-actions .danger { margin-left: auto; background: transparent; }
+    #claude-card button { min-height: 44px; }
+    #claude-card .provider-actions:not(:has(> :not([hidden]))) { display: none; }
+    #claude-active-row:not([hidden]) { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+    #claude-active { width: 18px; height: 18px; margin: 0; padding: 0; flex: 0 0 18px; accent-color: var(--accent); }
     .settings-card .provider-actions.with-guidance { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: start; }
     .with-guidance > .connection-help { display: contents; }
     .with-guidance > .connection-help::details-content { display: contents; }
@@ -681,6 +685,25 @@ const homePage = `<!doctype html>
           </section>
 
 
+        </section>
+        <section class="settings-card" id="claude-card" aria-labelledby="claude-title">
+          <div class="connection-heading"><h2 id="claude-title">Claude connection</h2><button class="connection-refresh" id="claude-refresh" type="button" title="Refresh Claude status" aria-label="Refresh Claude connection status"><span class="connection-badge off" id="claude-badge">Checking…</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button></div>
+          <p class="connection-status" id="claude-status" role="status">Checking Claude connection…</p>
+          <div class="provider-actions"><button class="send" id="claude-signin" type="button" hidden>Sign in to Claude</button></div>
+          <div class="device-panel" id="claude-pending" hidden>
+            <p>Open Claude’s sign-in page, approve access, then paste the code it shows you. Daemon passes the code to Claude Code on your server and does not keep it.</p>
+            <div class="usage-actions"><a id="claude-link" target="_blank" rel="noopener noreferrer" hidden>Open Claude sign-in page ↗</a><button class="reset" id="claude-cancel" type="button">Cancel</button></div>
+            <form id="claude-code-form" hidden><label for="claude-code">Sign-in code</label><input id="claude-code" type="password" autocomplete="off" spellcheck="false" maxlength="2048" required><button class="send" id="claude-code-submit" type="submit">Connect</button></form>
+          </div>
+          <label id="claude-active-row" hidden><input id="claude-active" type="checkbox"> Use Claude for new messages</label>
+          <section class="usage-subsection" id="claude-usage" aria-labelledby="claude-usage-heading" hidden>
+            <div class="usage-heading"><h3 id="claude-usage-heading">Plan usage</h3></div>
+            <p id="claude-five-hour"></p><p id="claude-seven-day"></p><p class="connection-detail" id="claude-usage-checked"></p>
+            <div class="allowance-actions"><button id="usage-history-open-claude" class="reset usage-history-trigger" type="button" aria-haspopup="dialog" aria-controls="usage-history-dialog">View usage history</button></div>
+          </section>
+          <div class="provider-actions"><button class="reset danger" id="claude-disconnect" type="button" hidden>Disconnect Claude</button></div>
+          <form id="claude-disconnect-form" hidden><label for="claude-password">Daemon password</label><input id="claude-password" type="password" autocomplete="current-password" maxlength="72" required><div class="usage-actions"><button class="reset" id="claude-disconnect-cancel" type="button">Keep connection</button><button class="reset danger" type="submit">Confirm disconnect</button></div></form>
+          <p id="claude-error" class="menu-error" role="alert" hidden></p>
         </section>
         <section class="settings-card" id="research-settings-card" aria-labelledby="research-settings-title">
           <div class="connection-heading"><h2 id="research-settings-title">Web research</h2><span class="connection-badge off" id="research-settings-badge" role="status">Not loaded</span></div>
@@ -1478,8 +1501,8 @@ const homePage = `<!doctype html>
         historyEl('reset').textContent = data.reset_at > now ? 'Resets in ' + historyDuration(data.reset_at-now) : 'Reset time unavailable';
         const readingAge = Number.isFinite(data.observed_at) && data.observed_at > 0 ? Math.max(0,now-data.observed_at) : null;
         const outdated = data.stale || (readingAge !== null && readingAge > (model.ledger ? 90 : data.gap_seconds > 0 ? data.gap_seconds : 180));
-        historyEl('message').textContent = data.warning || (outdated ? (readingAge !== null ? 'Allowance last checked ' + historyDuration(readingAge) + ' ago; current allowance may have changed.' : 'Last-known observations; current allowance may have changed.') : readingAge > 60 ? 'Allowance last checked ' + historyDuration(readingAge) + ' ago; updates are delayed.' : '');
-        const availableWindows = data.provider === 'chatgpt' && Array.isArray(data.windows) ? data.windows.filter(w=>typeof w.id==='string' && typeof w.label==='string') : [];
+        historyEl('message').textContent = data.warning || (outdated ? (readingAge !== null ? 'Allowance last checked ' + historyDuration(readingAge) + ' ago; current allowance may have changed.' : 'Last-known observations; current allowance may have changed.') : readingAge > (data.provider === 'claude' ? 360 : 60) ? 'Allowance last checked ' + historyDuration(readingAge) + ' ago; updates are delayed.' : '');
+        const availableWindows = data.provider !== 'brave' && Array.isArray(data.windows) ? data.windows.filter(w=>typeof w.id==='string' && typeof w.label==='string') : [];
         historyEl('window-label').hidden = availableWindows.length < 2;
         const select = historyEl('window'); select.replaceChildren();
         for (const w of availableWindows) { const option = document.createElement('option'); option.value = w.id; option.textContent = w.label; select.append(option); }
@@ -1604,14 +1627,14 @@ const homePage = `<!doctype html>
         const params=new URLSearchParams();
         if (provider==='chatgpt') params.set('profile_id',profile);
         params.set('range',historyEl('range').value);
-        if (provider==='chatgpt' && historyWindow) params.set('window_id',historyWindow);
+        if (provider!=='brave' && historyWindow) params.set('window_id',historyWindow);
         const timer=setTimeout(()=>controller.abort(),12000);
         try {
-          const response=await fetch((provider==='chatgpt'?'/api/usage/history?':'/api/research/history?')+params,{cache:'no-store',signal:controller.signal});
+          const response=await fetch({chatgpt:'/api/usage/history?',claude:'/api/claude/history?',brave:'/api/research/history?'}[provider]+params,{cache:'no-store',signal:controller.signal});
           const result=await response.json();
           if (epoch!==historyEpoch || !historyDialog.open || (provider==='chatgpt' && profile!==activeProfileID)) return;
           if (!response.ok || result.provider!==provider || typeof result.scope!=='string' || !Array.isArray(result.points)) throw new Error('Invalid history');
-          historyData=result; historyWindow=provider==='chatgpt' && typeof result.window_id==='string'?result.window_id:'';
+          historyData=result; historyWindow=provider!=='brave' && typeof result.window_id==='string'?result.window_id:'';
           renderUsageHistory();
         } catch (_) {
           if (epoch!==historyEpoch || !historyDialog.open) return;
@@ -1621,14 +1644,14 @@ const homePage = `<!doctype html>
       }
       async function usageHistoryOpen(provider,origin) {
         usageHistoryClose(false); historyProvider=provider; historyProfile=activeProfileID; historyOrigin=origin; historyWindow='';
-        historyEl('range').value='24h'; historyEl('title').textContent=provider==='chatgpt'?'ChatGPT usage':'Brave Search usage';
+        historyEl('range').value='24h'; historyEl('title').textContent={chatgpt:'ChatGPT usage',claude:'Claude usage',brave:'Brave Search usage'}[provider];
         historyEl('window-label').hidden=true; historyEl('value').textContent='Unavailable'; historyEl('reset').textContent=''; historyEl('plot').innerHTML='';
         historyEl('message').textContent='Loading recorded history…';
         historyEl('estimate').textContent=''; historyEl('legend').hidden=true;
         historyDialog.showModal(); historyEl('close').focus({preventScroll:true});
         await usageHistoryRead();
       }
-      for (const provider of ['chatgpt','brave']) historyEl('open-'+provider)?.addEventListener('click',()=>{void usageHistoryOpen(provider,historyEl('open-'+provider));});
+      for (const provider of ['chatgpt','claude','brave']) historyEl('open-'+provider)?.addEventListener('click',()=>{void usageHistoryOpen(provider,historyEl('open-'+provider));});
       historyEl('close')?.addEventListener('click',()=>usageHistoryClose());
       historyEl('unpin')?.addEventListener('click',historyClearSelection);
       document.addEventListener('pointerdown',event=>{
@@ -2927,6 +2950,11 @@ const homePage = `<!doctype html>
             ['usage-heading'], ['usage-refresh', 'Refresh allowance'], ['usage-history-open-chatgpt'],
             ['resets'], ['use-reset'], ['reset-history > summary', 'Reset history'],
           ]],
+          ['claude-title', [
+            ['claude-refresh', 'Refresh Claude status', () => el('claude-badge').textContent],
+            ['claude-signin', 'Sign in to Claude'], ['claude-active', 'Use Claude for new messages'],
+            ['claude-usage-heading'], ['usage-history-open-claude'], ['claude-disconnect', 'Disconnect Claude'],
+          ]],
           ['research-settings-title', [
             ['research-settings-title', 'Search provider', () => 'Brave Search'],
             ['research-api-key', 'Brave Search API key', () => searchData && !searchUnknown ? searchData.configured ? 'Saved' : 'Not configured' : ''],
@@ -3102,11 +3130,126 @@ const homePage = `<!doctype html>
         return { show(visible) { setOpen(false, false); toggle.hidden = drawer.hidden = !visible; } };
       })();
 
+      const claudeSettings = (() => {
+        const el = id => document.getElementById(id);
+        const pendingStates = ['preparing', 'awaiting_code', 'verifying'];
+        let epoch = 0, timer = 0, data = null, busy = false, problem = '', visible = false;
+
+        function loginURL(value) {
+          try {
+            const url = new URL(value);
+            return url.protocol === 'https:' && !url.username && !url.password && ['claude.ai', 'claude.com', 'platform.claude.com'].includes(url.host) ? url.href : '';
+          } catch (_) { return ''; }
+        }
+        function windowText(name, window) {
+          if (!window) return name + ': unknown';
+          const used = name + ': ' + Math.round(window.used_percent) + '% used';
+          // A window that has not started yet has no reset time.
+          return window.resets_at ? used + ' · resets ' + new Date(window.resets_at * 1000).toLocaleString([], {weekday:'short', hour:'numeric', minute:'2-digit'}) : used;
+        }
+        function render() {
+          const state = data?.state || (problem ? 'unavailable' : '');
+          const pending = pendingStates.includes(state);
+          const supported = data?.supported !== false;
+          const connected = Boolean(data?.connected);
+          const badge = el('claude-badge');
+          badge.textContent = !state ? 'Checking…' : !supported ? 'Unavailable' : connected ? 'Connected' : pending ? 'Signing in' : state === 'unavailable' ? 'Unavailable' : 'Not connected';
+          badge.className = 'connection-badge' + (connected ? '' : pending || state === 'unavailable' ? ' warning' : ' off');
+          el('claude-status').textContent = !state ? 'Checking Claude connection…'
+            : !supported ? 'The Claude connection requires the Linux Daemon server.'
+            : state === 'preparing' ? 'Getting Claude Code ready. The first time, the server downloads about 320 MB.'
+            : state === 'awaiting_code' ? 'Waiting for your sign-in code.'
+            : state === 'verifying' ? 'Checking the code…'
+            : connected ? [data.email, data.plan ? data.plan + ' plan' : ''].filter(Boolean).join(' · ') || 'Signed in with your Claude subscription.'
+            : state === 'unavailable' ? 'Couldn’t check the Claude connection. Select the status pill above to try again.'
+            : data.active ? 'Claude is selected but signed out. Sign in again or turn it off.'
+            : 'Use your own Claude subscription in Daemon.';
+          el('claude-signin').hidden = !state || !supported || connected || pending || state === 'unavailable';
+          el('claude-pending').hidden = !pending;
+          const url = loginURL(data?.login_url || '');
+          el('claude-link').hidden = !url || state !== 'awaiting_code';
+          if (url) el('claude-link').href = url; else el('claude-link').removeAttribute('href');
+          el('claude-code-form').hidden = state !== 'awaiting_code';
+          el('claude-active-row').hidden = pending || !(connected || data?.active);
+          el('claude-active').checked = Boolean(data?.active);
+          el('claude-usage').hidden = !connected;
+          el('claude-five-hour').textContent = windowText('Five-hour window', data?.usage?.five_hour);
+          el('claude-seven-day').textContent = windowText('Weekly window', data?.usage?.seven_day);
+          el('claude-usage-checked').textContent = data?.usage ? 'Checked ' + new Date(data.usage.checked_at * 1000).toLocaleString() + '.' : 'Not checked yet.';
+          el('claude-disconnect').hidden = !connected || !el('claude-disconnect-form').hidden;
+          if (!connected) el('claude-disconnect-form').hidden = true;
+          const message = problem || data?.error || '';
+          el('claude-error').textContent = message; el('claude-error').hidden = !message;
+          for (const control of el('claude-card').querySelectorAll('button, input')) control.disabled = busy;
+        }
+        // A provider change alters the model list the composer must offer.
+        function accept(next) {
+          const changed = data && (data.active !== next.active || data.connected !== next.connected);
+          if (next.attempt_id !== data?.attempt_id || next.state !== 'awaiting_code') el('claude-code').value = '';
+          data = next;
+          if (changed && !connectionBusy) void refreshConnectionState();
+        }
+        function schedule() {
+          clearTimeout(timer);
+          if (visible && pendingStates.includes(data?.state)) timer = setTimeout(() => void request(), 2000);
+        }
+        async function request(path, body) {
+          const current = epoch;
+          if (path) { busy = true; problem = ''; render(); }
+          try {
+            const response = await fetch('/api/claude/' + (path || 'status'), path
+              ? { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }
+              : { cache: 'no-store' });
+            const result = await response.json();
+            if (current !== epoch) return false;
+            if (!response.ok) throw new Error(result.error || 'The Claude connection could not be changed.');
+            accept(result);
+            if (!path) problem = '';
+            return true;
+          } catch (error) {
+            if (current !== epoch) return false;
+            problem = error.message || 'The Claude connection could not be reached.';
+            return false;
+          } finally {
+            if (current === epoch) { if (path) busy = false; render(); schedule(); }
+          }
+        }
+        function reset() {
+          epoch++; clearTimeout(timer); visible = false; data = null; busy = false; problem = '';
+          el('claude-code').value = ''; el('claude-password').value = '';
+          el('claude-disconnect-form').hidden = true;
+          render();
+        }
+        el('claude-refresh').addEventListener('click', () => void request());
+        el('claude-signin').addEventListener('click', () => void request('signin'));
+        el('claude-cancel').addEventListener('click', () => void request('cancel'));
+        el('claude-code-form').addEventListener('submit', event => {
+          event.preventDefault();
+          const code = el('claude-code').value.trim();
+          el('claude-code').value = '';
+          if (code && data) void request('code', { attempt_id: data.attempt_id, code });
+        });
+        el('claude-active').addEventListener('change', () => void request('active', { active: el('claude-active').checked }));
+        el('claude-disconnect').addEventListener('click', () => { el('claude-disconnect-form').hidden = false; render(); el('claude-password').focus(); });
+        el('claude-disconnect-cancel').addEventListener('click', () => { el('claude-disconnect-form').hidden = true; el('claude-password').value = ''; render(); });
+        el('claude-disconnect-form').addEventListener('submit', async event => {
+          event.preventDefault();
+          const password = el('claude-password').value;
+          el('claude-password').value = '';
+          if (await request('disconnect', { password })) { el('claude-disconnect-form').hidden = true; render(); }
+        });
+        new MutationObserver(() => { if (chatApp.hidden) reset(); }).observe(chatApp, {attributes:true, attributeFilter:['hidden']});
+        return {
+          open() { visible = true; void request(); },
+          close() { reset(); },
+        };
+      })();
+
       function showSettings(open, updateURL = true) {
         if (researchFlow) return;
         closeMemorySuggestions(false);
         if (open) closeRunInspector(false);
-        if (!open) { stopUsage(); leaveSearchSettings(); clearPermissions(); resetMemory(); }
+        if (!open) { stopUsage(); leaveSearchSettings(); clearPermissions(); resetMemory(); claudeSettings.close(); }
         if (updateURL && (window.location.hash === '#settings') !== open) {
           const url = new URL(window.location.href);
           url.hash = open ? 'settings' : '';
@@ -3122,7 +3265,7 @@ const homePage = `<!doctype html>
         closeAccount(false);
         setSidebar(false, false);
         if (!passwordBusy) { passwordForm.reset(); passwordStatus.textContent = ''; }
-        if (open) { void readSearchSettings(); void readSearchPermissions(); void readMemory(); document.getElementById('back-to-chat').focus(); if (!connectionBusy) refreshConnectionState(); }
+        if (open) { claudeSettings.open(); void readSearchSettings(); void readSearchPermissions(); void readMemory(); document.getElementById('back-to-chat').focus(); if (!connectionBusy) refreshConnectionState(); }
         else input.focus();
       }
       settingsButton.addEventListener('click', function () { showSettings(true); });

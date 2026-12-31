@@ -58,6 +58,7 @@ public sealed partial class MainWindow:Window
         WireSearchConsent();
         WireChatLayout();
         WireSettingsLayout();
+        WireClaude();
         WireSettingsSearch(informationalVersion?.Split('+')[0]);
         Hook("RefreshConnection",()=>RefreshProviderAsync());Hook("RefreshAllowance",()=>RefreshUsageAsync(true));
         Hook("ConnectChatGPT",()=>StartDeviceAsync("/auth/start"));Hook("AddAccount",()=>StartDeviceAsync("/auth/start?mode=add"));
@@ -98,6 +99,7 @@ public sealed partial class MainWindow:Window
         C<ListView>("History").IsEnabled=!busy;C<ComboBox>("Accounts").IsEnabled=!busy&&accountView.IsLoaded(SettingsSection.Provider);C<TextBox>("Composer").IsEnabled=!busy;C<ComboBox>("Models").IsEnabled=!busy;C<ToggleSwitch>("MemoryEnabled").IsEnabled=!busy&&accountView.IsLoaded(SettingsSection.Memory);
         RenderSearchControls();
         SetPermissionActions();
+        SetClaudeActions();
         RenderSettingsSearch();
     }
     private void Notify(string message,bool error=true){C<InfoBar>("Notice").Message=message;C<InfoBar>("Notice").Severity=error?InfoBarSeverity.Error:InfoBarSeverity.Informational;C<InfoBar>("Notice").IsOpen=true;}
@@ -112,6 +114,7 @@ public sealed partial class MainWindow:Window
         dismissUsageHistory?.Invoke();currentDialog?.Hide();currentDialog=null;chat.Reset();device=usage=researchSettings=null;savedMemoryEnabled=null;activeProfile=connectionId="";
         ClearSearchConsent();
         ClearSearchPermissions();
+        ResetClaude();
         rendering=true;
         try
         {

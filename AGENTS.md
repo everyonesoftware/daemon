@@ -14,7 +14,7 @@ Use the existing shared checkout. Preserve other work; do not add worktrees, com
 
 ## Native fidelity and privacy
 
-Native apps are not WebViews. Preserve the approved conversation layout, shared Daemon theme catalog (Red fox by default), and Music-style native title bar/update controls. Settings order is Appearance (Themes on Android), Updates, Connection, ChatGPT Connection, Web Research, Permissions, Memory, Reset Password, Sign Out. The native ChatGPT panel mirrors current `page.go` compact account/status/allowance layout. Keep mockup sample accounts, quotas, credentials, simulation/viewer controls and calibration out of production.
+Native apps are not WebViews. Preserve the approved conversation layout, shared Daemon theme catalog (Red fox by default), and Music-style native title bar/update controls. Settings order is Appearance (Themes on Android), Updates, Connection, ChatGPT Connection, Claude Connection, Web Research, Permissions, Memory, Reset Password, Sign Out. The native ChatGPT panel mirrors current `page.go` compact account/status/allowance layout. Keep mockup sample accounts, quotas, credentials, simulation/viewer controls and calibration out of production.
 
 Read actual Go handlers and web callers before implementing API consumers; never guess JSON names. Sessions use server-issued cookies, persisted only in OS-protected client storage. Passwords are transient; ChatGPT/Brave credentials stay on the Daemon server. Require HTTPS outside explicit loopback development. Never forward cookies through redirects or to update/GitHub endpoints. Never automatically replay mutations or infer successful writes from an ambiguous response. Account/endpoint/navigation transitions invalidate stale async results.
 

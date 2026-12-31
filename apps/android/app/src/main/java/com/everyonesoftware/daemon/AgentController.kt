@@ -17,7 +17,7 @@ data class AgentState(
  val pendingResearch: PendingSearch? = null, val activeResearch: String = "", val researchPrompt: JsonObject? = null, val run: JsonObject? = null,
  val researchStopping: Boolean = false,
  val history: JsonObject? = null, val historyProvider: String = "chatgpt", val historyRange: String = "24h", val historyWindow: String = "",
- val resetFeedback: String = "", val searchGrants: List<SearchGrant>? = null
+ val resetFeedback: String = "", val searchGrants: List<SearchGrant>? = null, val claude: JsonObject? = null
 )
 
 data class DeviceAuthorization(val label: String, val mode: String = "", val profile: String = "")
@@ -45,6 +45,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  private var settingsRefreshPending = false
  private var activeJob: Job? = null
  private var pollJob: Job? = null
+ private var claudeJob: Job? = null
  private var historyRefreshJob: Job? = null
  private data class ChatOwner(val account: Int, val conversation: String, val request: String, val generation: Int)
  private class ResearchRun(val flow: ResearchFlow,val owner: ChatOwner) {
@@ -81,7 +82,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
    } }
   }.also { activeJob = it; it.start() }
  }
- private fun invalidate() { epoch++; navigationGeneration++; chatGeneration++; settingsRefreshPending=false; activeJob?.cancel(); research?.approval?.cancel(); research?.stop?.cancel(); pollJob?.cancel(); historyRefreshJob?.cancel(); api?.cancel(); research=null; redeemedResets.clear() }
+ private fun invalidate() { epoch++; navigationGeneration++; chatGeneration++; settingsRefreshPending=false; activeJob?.cancel(); research?.approval?.cancel(); research?.stop?.cancel(); pollJob?.cancel(); claudeJob?.cancel(); historyRefreshJob?.cancel(); api?.cancel(); research=null; redeemedResets.clear() }
  fun close() { invalidate(); scope.cancel() }
  fun login(endpoint: String, username: String, password: String, register: Boolean) {
   if(state.value.busy) return
@@ -202,7 +203,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
   }.also { run.stop=it; it.start() }
  }
  fun inspectRun(id: String) = action { val navigation=++navigationGeneration; val run=api!!.get("/api/runs/${enc(id)}"); if(navigation==navigationGeneration) update { it.copy(run=run,screen="run") } }
- fun navigate(screen: String) { navigationGeneration++; if(screen!="history") historyRefreshJob?.cancel(); update { it.copy(screen=screen) }; if(screen=="settings") refreshSettings() }
+ fun navigate(screen: String) { navigationGeneration++; if(screen!="settings") claudeJob?.cancel(); if(screen!="history") historyRefreshJob?.cancel(); update { it.copy(screen=screen) }; if(screen=="settings") refreshSettings() }
  fun refreshSettings(): Job? {
   if(state.value.busy) { settingsRefreshPending=true; return null }
   settingsRefreshPending=false
@@ -211,7 +212,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  private suspend fun <T> settingsRead(read: suspend ()->T): T? = try { read() } catch(e: Exception) { if(e is CancellationException) throw e; update { it.copy(notice="Some settings could not be loaded. Refresh to retry.") }; null }
  private suspend fun safeRead(path: String): JsonObject? = settingsRead { api!!.get(path) }
  private suspend fun loadSettings() {
-  update { it.copy(status=null,profiles=null,usage=null,researchSettings=null,memory=null,resetFeedback="",searchGrants=null) }
+  update { it.copy(status=null,profiles=null,usage=null,researchSettings=null,memory=null,resetFeedback="",searchGrants=null,claude=null) }
   val status=safeRead("/api/auth/status"); val profiles=safeRead("/api/auth/profiles")
   update { it.copy(status=status,profiles=profiles) }
   val profile=profiles?.text("active_profile_id").orEmpty()
@@ -219,6 +220,48 @@ class AgentController(private val store: SessionStore, private val scope: Corout
   val settings=safeRead("/api/research/settings")?.obj("settings"); val memory=safeRead("/api/memories")
   val grants=settingsRead { api!!.get(searchPermissionsPath).searchGrants() }
   update { it.copy(researchSettings=settings,memory=memory,searchGrants=grants) }
+  // Older servers have no Claude routes, so a failed read is not a Settings error.
+  val claude=try { api!!.get("/api/claude/status") } catch(e: Exception) { if(e is CancellationException) throw e; null }
+  update { it.copy(claude=claude) }
+  watchClaude()
+ }
+ /** Follows a sign-in while the server downloads Claude Code or waits for the code. */
+ private fun watchClaude() {
+  if(claudeJob?.isActive==true || state.value.claude?.text("state") !in claudePendingStates) return
+  val captured=epoch
+  claudeJob=scope.launch {
+   while(captured==epoch && state.value.screen=="settings" && state.value.claude?.text("state") in claudePendingStates) {
+    delay(2000)
+    if(captured!=epoch || state.value.busy) continue
+    try {
+     val before=state.value.claude
+     val next=api!!.get("/api/claude/status")
+     // An action that started meanwhile owns the newer answer.
+     if(captured!=epoch || state.value.busy || state.value.claude!=before) continue
+     update { it.copy(claude=next) }
+     if(next.text("state") !in claudePendingStates && next.flag("connected")) action { discoverModels() }
+    } catch(e: Exception) { if(e is CancellationException) throw e; update { it.copy(notice="Could not check the Claude sign-in. Retrying.") } }
+   }
+  }
+ }
+ private fun claudeRequest(path: String, body: JsonObject) = action {
+  val before=state.value.claude
+  val next=api!!.request("POST","/api/claude/$path",body)
+  update { it.copy(claude=next) }
+  // Switching providers changes which models the composer may offer.
+  if(before?.flag("active")!=next.flag("active") || before?.flag("connected")!=next.flag("connected")) discoverModels()
+  watchClaude()
+ }
+ fun claudeSignIn() = claudeRequest("signin",json())
+ fun claudeCancel() = claudeRequest("cancel",json())
+ fun claudeActive(active: Boolean) = claudeRequest("active",json("active" to active))
+ fun claudeDisconnect(password: String) = claudeRequest("disconnect",json("password" to password))
+ fun claudeCode(code: String) = claudeRequest("code",json("attempt_id" to state.value.claude?.text("attempt_id").orEmpty(),"code" to code.trim()))
+ fun refreshClaude() = action {
+  val next=api!!.get("/api/claude/status")
+  update { it.copy(claude=next) }
+  discoverModels()
+  watchClaude()
  }
  fun revokeSearchGrant(grant: SearchGrant) = action {
   val client=requireNotNull(api)
@@ -389,7 +432,7 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  fun signOut() = action { api!!.request("POST","/api/auth/logout"); invalidate(); api!!.forget(); update { AgentState(endpoint=it.endpoint) } }
  fun changeServer() { invalidate(); api?.forget(); api=null; update { AgentState() } }
  fun history(provider: String, range: String = "24h", window: String = "") = action {
-  require(provider in setOf("chatgpt","brave") && range in setOf("24h","week","period"))
+  require(provider in setOf("chatgpt","claude","brave") && range in setOf("24h","week","period"))
   val pendingRefresh=historyRefreshJob
   val navigation=++navigationGeneration
   val profile=state.value.profiles?.text("active_profile_id").orEmpty()
@@ -400,8 +443,10 @@ class AgentController(private val store: SessionStore, private val scope: Corout
   if(navigation==navigationGeneration && state.value.screen=="history") update { it.copy(history=data,historyWindow=data.text("window_id")) }
  }
  private suspend fun readHistory(client: AgentApi, provider: String, range: String, window: String, profile: String): JsonObject {
-  val query="range=$range"+(if(provider=="chatgpt") "&profile_id=${enc(profile)}&window_id=${enc(window)}" else "")
-  val data=client.get((if(provider=="chatgpt") "/api/usage/history?" else "/api/research/history?")+query)
+  val query="range=$range"+(if(provider=="chatgpt") "&profile_id=${enc(profile)}" else "")+
+   (if(provider!="brave") "&window_id=${enc(window)}" else "")
+  val route=when(provider) { "chatgpt" -> "/api/usage/history?"; "claude" -> "/api/claude/history?"; else -> "/api/research/history?" }
+  val data=client.get(route+query)
   check(data.text("provider")==provider && data["points"] is JsonArray &&
    (provider!="chatgpt" || data.text("scope").isEmpty() || data.text("scope")==profile)) { "Server returned invalid usage history" }
   return data
@@ -409,12 +454,12 @@ class AgentController(private val store: SessionStore, private val scope: Corout
  internal suspend fun refreshAllowanceHistory() {
   val snapshot=state.value
   val client=api ?: return
-  if(snapshot.busy || snapshot.screen!="history" || snapshot.historyProvider!="chatgpt" || historyRefreshJob?.isActive==true) return
+  if(snapshot.busy || snapshot.screen!="history" || snapshot.historyProvider=="brave" || historyRefreshJob?.isActive==true) return
   val navigation=navigationGeneration
   val account=epoch
   val profile=snapshot.profiles?.text("active_profile_id").orEmpty()
   val job=scope.launch(start=CoroutineStart.LAZY) {
-   val data=try { readHistory(client,"chatgpt",snapshot.historyRange,snapshot.historyWindow,profile) }
+   val data=try { readHistory(client,snapshot.historyProvider,snapshot.historyRange,snapshot.historyWindow,profile) }
    catch(c: CancellationException) { throw c }
    catch(_: Exception) { snapshot.history?.let { JsonObject(it + mapOf("stale" to JsonPrimitive(true), "warning" to JsonPrimitive("Could not refresh allowance history"))) } }
    if(navigation==navigationGeneration && account==epoch && state.value.screen=="history" && data!=null) {

@@ -274,6 +274,39 @@
        </StackPanel>
       </StackPanel>
      </ContentControl>
+     <ContentControl x:Name="ClaudeSection" IsTabStop="False" HorizontalContentAlignment="Stretch">
+      <StackPanel>
+       <Grid ColumnSpacing="10">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Claude connection" Style="{StaticResource SettingsHeading}" VerticalAlignment="Center"/>
+        <Button x:Name="RefreshClaude" Grid.Column="1" HorizontalAlignment="Right" CornerRadius="20"
+                AutomationProperties.Name="Refresh Claude connection status: Unavailable" ToolTipService.ToolTip="Refresh connection status">
+         <TextBlock x:Name="ClaudeBadge" Text="Unavailable  ↻" FontSize="12" TextWrapping="Wrap"/>
+        </Button>
+       </Grid>
+       <StackPanel Spacing="12">
+        <TextBlock x:Name="ClaudeAccount" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <TextBlock x:Name="ClaudeError" Foreground="{StaticResource DaemonDanger}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="ClaudeMessage" Foreground="{StaticResource DaemonMuted}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <Button x:Name="ClaudeSignIn" Visibility="Collapsed"><TextBlock Text="Sign in to Claude"/></Button>
+        <StackPanel x:Name="ClaudePending" Visibility="Collapsed" Spacing="10">
+         <Button x:Name="ClaudeOpenPage"><TextBlock Text="Open Claude sign-in page ↗"/></Button>
+         <PasswordBox x:Name="ClaudeCode" Header="Sign-in code"/>
+         <Button x:Name="ClaudeConnect"><TextBlock Text="Connect"/></Button>
+        </StackPanel>
+        <Button x:Name="ClaudeCancel" Visibility="Collapsed"><TextBlock Text="Cancel sign-in"/></Button>
+        <ToggleSwitch x:Name="ClaudeActive" Header="Use Claude for new messages" Visibility="Collapsed"/>
+        <StackPanel x:Name="ClaudeUsage" Visibility="Collapsed" Spacing="6">
+         <TextBlock x:Name="ClaudeUsageHeading" Text="Plan usage" FontWeight="SemiBold"/>
+         <TextBlock x:Name="ClaudeFiveHour" TextWrapping="Wrap"/>
+         <TextBlock x:Name="ClaudeWeekly" TextWrapping="Wrap"/>
+         <TextBlock x:Name="ClaudeChecked" Foreground="{StaticResource DaemonMuted}" FontSize="12" TextWrapping="Wrap"/>
+         <Button x:Name="ClaudeHistory"><TextBlock Text="View usage history"/></Button>
+        </StackPanel>
+        <Button x:Name="ClaudeDisconnect" Visibility="Collapsed"><TextBlock Text="Disconnect Claude" Foreground="{StaticResource DaemonDanger}"/></Button>
+       </StackPanel>
+      </StackPanel>
+     </ContentControl>
      <ContentControl x:Name="ResearchSection" IsTabStop="False" HorizontalContentAlignment="Stretch">
       <StackPanel>
        <TextBlock Text="Web research" Style="{StaticResource SettingsHeading}"/>

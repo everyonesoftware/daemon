@@ -369,6 +369,7 @@ private fun JsonObject.drawerTitle() = text("title").ifBlank { "Untitled convers
      SettingsRow("Change server", modifier=settingsTarget("change"), enabled=!state.busy, onClick={ controller.changeServer() })
     }
     SettingsPage.ChatGPT -> ChatGPTView(controller,state)
+    SettingsPage.Claude -> ClaudeView(controller,state)
     SettingsPage.Research -> ResearchSettings(controller,state)
     SettingsPage.Permissions -> SettingsCard("Saved search permissions",settingsTarget("saved")) { SearchPermissions(controller,state) }
     SettingsPage.Memory -> SettingsCard { MemoryView(controller,state) }
@@ -568,7 +569,7 @@ private fun timeText(seconds: Double?): String = if(seconds==null || seconds<=0)
  Action("Update password",!state.busy && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty(),settingsTarget("update")) { controller.password(current,next,confirm); current=""; next=""; confirm="" }
 }
 @Composable private fun HistoryView(controller: AgentController,state: AgentState) {
- if (state.historyProvider == "chatgpt") {
+ if (state.historyProvider != "brave") {
   AllowanceHistoryView(controller, state)
   return
  }

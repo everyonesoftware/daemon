@@ -70,6 +70,18 @@ internal fun settingsSearchEntries(state: AgentState, appearance: DaemonAppearan
   row(SettingsPage.ChatGPT, "reset-history", "Reset history")
  }
 
+ // Account email and the sign-in link are never indexed.
+ row(SettingsPage.Claude, "account", "Claude subscription")
+ row(SettingsPage.Claude, "refresh", "Refresh Claude status", state.claude?.let { claudeStatusLabel(state) })
+ if (state.claude?.flag("connected") == true) {
+  row(SettingsPage.Claude, "active", "Use Claude for new messages", toggle(state.claude.flag("active")))
+  row(SettingsPage.Claude, "usage", "Plan usage")
+  row(SettingsPage.Claude, "usage-history", "View Claude usage history")
+  row(SettingsPage.Claude, "disconnect", "Disconnect Claude")
+ } else if (state.claude?.flag("supported") == true) {
+  row(SettingsPage.Claude, "signin", "Sign in to Claude")
+ }
+
  val research = state.researchSettings
  val configured = (research?.get("configured") as? JsonPrimitive)?.booleanOrNull
  row(SettingsPage.Research, "provider", "Brave Search", configured?.let { if (it) "Configured" else "Not configured" })

@@ -50,7 +50,8 @@ test('range menu keeps the three choices and updates the button and request on s
 
 test('range reads are account-scoped and closing the chart cancels pending work', () => {
   assert.match(dialog, /CreateLinkedTokenSource\(accountLifetime.Token\)/);
-  assert.match(dialog, /open && !dismissed\.Task\.IsCompleted && IsCurrentSession\(c, epoch\) && \(research \|\| activeProfile == profile\)/);
+  assert.match(dialog, /open && !dismissed\.Task\.IsCompleted && IsCurrentSession\(c, epoch\) && \(!chatgpt \|\| activeProfile == profile\)/);
+  assert.match(dialog, /bool chatgpt = !research && !fromClaude;/);
   assert.match(dialog, /requestRevision == revision/);
   assert.match(dialog, /finally[\s\S]*lifetime\.Cancel\(\)/);
   assert.match(dialog, /root\.SizeChanged -= resize/);

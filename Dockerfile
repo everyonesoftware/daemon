@@ -1,4 +1,6 @@
 # Downloads run natively on the builder; TARGETARCH chooses the pinned runtime.
+# Claude Code is not included: Daemon downloads a pinned, checksum-verified
+# copy into /data when someone first connects Claude.
 FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS codex-download
 ARG TARGETARCH
 RUN apk add --no-cache curl
@@ -16,7 +18,9 @@ RUN mkdir -p /out/data && chown 65532:65532 /out/data
 # Tests run in the native CI verification job; cross-compile here to avoid emulation.
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/daemon .
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# Claude Code needs a shell and glibc. No RUN here, so arm64 needs no emulation.
+FROM debian:bookworm-slim
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=codex-download /out/ /
 ENV PATH="/usr/local/bin:/usr/bin:/bin"
 COPY --from=build /out/daemon /daemon
@@ -25,5 +29,5 @@ COPY --from=build /out/daemon /agent
 COPY --from=build /out/daemon /everyoneagent
 COPY --from=build --chown=65532:65532 /out/data /data
 EXPOSE 8080
-USER nonroot:nonroot
+USER 65532:65532
 ENTRYPOINT ["/daemon"]
