@@ -32,4 +32,18 @@ public sealed class ClaudeConnectionTests
     [InlineData("https://claude.ai:444/oauth")]
     public void LoginPageMustBeAnthropicHttps(string url) =>
         Assert.Throws<AgentException>(() => ClaudeConnection.LoginUri(url));
+
+    [Fact]
+    public void DownloadProgressShowsSpeedAndTimeLeft()
+    {
+        var status = JsonNode.Parse("""
+            {"supported":true,"state":"preparing","download":{"received_bytes":141000000,
+            "total_bytes":320000000,"bytes_per_second":12000000,"seconds_left":15}}
+            """);
+        Assert.Equal(new ClaudeConnection.Download(44, "44% · 12 MB/s", "About 15 seconds left"),
+            ClaudeConnection.DownloadProgress(status));
+        Assert.Equal("Downloading", ClaudeConnection.StatusLabel(status));
+        Assert.Null(ClaudeConnection.DownloadProgress(
+            JsonNode.Parse("""{"state":"preparing"}""")));
+    }
 }

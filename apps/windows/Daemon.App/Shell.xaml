@@ -288,6 +288,14 @@
         <TextBlock x:Name="ClaudeAccount" TextWrapping="Wrap" Visibility="Collapsed"/>
         <TextBlock x:Name="ClaudeError" Foreground="{StaticResource DaemonDanger}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="ClaudeMessage" Foreground="{StaticResource DaemonMuted}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel x:Name="ClaudeDownload" Visibility="Collapsed" Spacing="6">
+         <ProgressBar x:Name="ClaudeDownloadBar" Maximum="100" AutomationProperties.Name="Claude Code download"/>
+         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock x:Name="ClaudeDownloadRate" FontSize="12" TextWrapping="Wrap"/>
+          <TextBlock x:Name="ClaudeDownloadLeft" Grid.Column="1" FontSize="12"/>
+         </Grid>
+         <TextBlock Text="You can leave Settings; the download continues." Foreground="{StaticResource DaemonMuted}" FontSize="12" TextWrapping="Wrap"/>
+        </StackPanel>
         <Button x:Name="ClaudeSignIn" Visibility="Collapsed"><TextBlock Text="Sign in to Claude"/></Button>
         <StackPanel x:Name="ClaudePending" Visibility="Collapsed" Spacing="10">
          <Button x:Name="ClaudeOpenPage"><TextBlock Text="Open Claude sign-in page ↗"/></Button>

@@ -488,6 +488,9 @@ const homePage = `<!doctype html>
     .usage-stale .quota-fill { background:#7b877d; }
     .device-panel { margin:14px 0; padding:14px; border:1px solid var(--line); border-radius:5px; background:#202322; font-size:12px; overflow-wrap:anywhere; }
     .device-panel p { color:var(--muted); font-size:11px; }
+    #claude-download progress { display:block; width:100%; height:8px; margin:12px 0 6px; accent-color:var(--accent); }
+    .download-figures { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--muted); }
+    #claude-pending.downloading { padding:0; border:0; background:none; }
     .device-code { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
     .device-code code { font:18px/1.5 Consolas,monospace; letter-spacing:1px; user-select:all; }
     #usage-verification { display:inline-flex; align-items:center; }
@@ -690,8 +693,13 @@ const homePage = `<!doctype html>
           <div class="connection-heading"><h2 id="claude-title">Claude connection</h2><button class="connection-refresh" id="claude-refresh" type="button" title="Refresh Claude status" aria-label="Refresh Claude connection status"><span class="connection-badge off" id="claude-badge">Checking…</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1A8 8 0 0 1 20 12M4 12a8 8 0 0 0 13.9 5.9"/></svg></button></div>
           <p class="connection-status" id="claude-status" role="status">Checking Claude connection…</p>
           <div class="provider-actions"><button class="send" id="claude-signin" type="button" hidden>Sign in to Claude</button></div>
+          <div id="claude-download" hidden>
+            <progress id="claude-download-bar" max="100" aria-label="Claude Code download"></progress>
+            <div class="download-figures"><span id="claude-download-rate"></span><span id="claude-download-left"></span></div>
+            <p class="connection-detail">You can leave Settings; the download continues.</p>
+          </div>
           <div class="device-panel" id="claude-pending" hidden>
-            <p>Open Claude’s sign-in page, approve access, then paste the code it shows you. Daemon passes the code to Claude Code on your server and does not keep it.</p>
+            <p id="claude-pending-help">Open Claude’s sign-in page, approve access, then paste the code it shows you. Daemon passes the code to Claude Code on your server and does not keep it.</p>
             <div class="usage-actions"><a id="claude-link" target="_blank" rel="noopener noreferrer" hidden>Open Claude sign-in page ↗</a><button class="reset" id="claude-cancel" type="button">Cancel</button></div>
             <form id="claude-code-form" hidden><label for="claude-code">Sign-in code</label><input id="claude-code" type="password" autocomplete="off" spellcheck="false" maxlength="2048" required><button class="send" id="claude-code-submit" type="submit">Connect</button></form>
           </div>
@@ -3147,16 +3155,33 @@ const homePage = `<!doctype html>
           // A window that has not started yet has no reset time.
           return window.resets_at ? used + ' · resets ' + new Date(window.resets_at * 1000).toLocaleString([], {weekday:'short', hour:'numeric', minute:'2-digit'}) : used;
         }
+        function timeLeft(seconds) {
+          if (!seconds) return 'Estimating time left…';
+          if (seconds < 60) return 'About ' + seconds + (seconds === 1 ? ' second left' : ' seconds left');
+          const minutes = Math.round(seconds / 60);
+          return 'About ' + minutes + (minutes === 1 ? ' minute left' : ' minutes left');
+        }
+        function renderDownload(download) {
+          el('claude-download').hidden = !download;
+          if (!download) return;
+          const percent = Math.floor(download.received_bytes / download.total_bytes * 100);
+          const speed = download.bytes_per_second / 1e6;
+          el('claude-download-bar').value = percent;
+          el('claude-download-rate').textContent = percent + '%' + (speed ? ' · ' + (speed < 10 ? speed.toFixed(1) : Math.round(speed)) + ' MB/s' : '');
+          el('claude-download-left').textContent = percent < 100 ? timeLeft(download.seconds_left) : 'Verifying the download…';
+        }
         function render() {
           const state = data?.state || (problem ? 'unavailable' : '');
           const pending = pendingStates.includes(state);
           const supported = data?.supported !== false;
           const connected = Boolean(data?.connected);
+          const download = state === 'preparing' && data?.download?.total_bytes > 0 ? data.download : null;
           const badge = el('claude-badge');
-          badge.textContent = !state ? 'Checking…' : !supported ? 'Unavailable' : connected ? 'Connected' : pending ? 'Signing in' : state === 'unavailable' ? 'Unavailable' : 'Not connected';
+          badge.textContent = !state ? 'Checking…' : !supported ? 'Unavailable' : connected ? 'Connected' : download ? 'Downloading' : pending ? 'Signing in' : state === 'unavailable' ? 'Unavailable' : 'Not connected';
           badge.className = 'connection-badge' + (connected ? '' : pending || state === 'unavailable' ? ' warning' : ' off');
           el('claude-status').textContent = !state ? 'Checking Claude connection…'
             : !supported ? 'The Claude connection requires the Linux Daemon server.'
+            : download ? 'Downloading Claude Code to your server'
             : state === 'preparing' ? 'Getting Claude Code ready. The first time, the server downloads about 320 MB.'
             : state === 'awaiting_code' ? 'Waiting for your sign-in code.'
             : state === 'verifying' ? 'Checking the code…'
@@ -3166,6 +3191,9 @@ const homePage = `<!doctype html>
             : 'Use your own Claude subscription in Daemon.';
           el('claude-signin').hidden = !state || !supported || connected || pending || state === 'unavailable';
           el('claude-pending').hidden = !pending;
+          el('claude-pending-help').hidden = Boolean(download);
+          el('claude-pending').classList.toggle('downloading', Boolean(download));
+          renderDownload(download);
           const url = loginURL(data?.login_url || '');
           el('claude-link').hidden = !url || state !== 'awaiting_code';
           if (url) el('claude-link').href = url; else el('claude-link').removeAttribute('href');

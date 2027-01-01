@@ -340,17 +340,67 @@ func TestClaudeDownloadResumesAndVerifies(t *testing.T) {
 	defer server.Close()
 	target := filepath.Join(t.TempDir(), "claude")
 	const checksum = "5b8958316e1fd66ed40005728f3bb8bc2533241144eebdae9c33f3ac11d16ad7"
-	if err := downloadVerified(context.Background(), server.Client(), server.URL, checksum, target); err != nil {
+	if err := downloadVerified(context.Background(), server.Client(), server.URL, checksum, target, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(target); !bytes.Equal(got, payload) {
 		t.Fatalf("got %q", got)
 	}
 	bad := filepath.Join(t.TempDir(), "claude")
-	if err := downloadVerified(context.Background(), server.Client(), server.URL, strings.Repeat("0", 64), bad); err == nil {
+	if err := downloadVerified(context.Background(), server.Client(), server.URL, strings.Repeat("0", 64), bad, nil); err == nil {
 		t.Fatal("accepted a bad checksum")
 	}
 	if _, err := os.Stat(bad); err == nil {
 		t.Fatal("installed an unverified file")
+	}
+}
+
+func TestClaudeDownloadProgressEstimates(t *testing.T) {
+	now := time.Unix(1000, 0)
+	progress := &claudeProgress{now: func() time.Time { return now }}
+	if progress.snapshot() != nil {
+		t.Fatal("reported a download before one began")
+	}
+	// Resumed at 100 of 1000; the earlier part doesn't count toward the speed.
+	progress.begin(100, 1000)
+	progress.add(300)
+	if got := *progress.snapshot(); got != (claudeDownload{400, 1000, 0, 0}) {
+		t.Fatalf("estimated too early: %+v", got)
+	}
+	now = now.Add(2 * time.Second)
+	if got := *progress.snapshot(); got != (claudeDownload{400, 1000, 150, 4}) {
+		t.Fatalf("got %+v", got)
+	}
+	progress.add(600)
+	if got := progress.snapshot(); got.ReceivedBytes != 1000 || got.SecondsLeft != 0 {
+		t.Fatalf("finished: %+v", got)
+	}
+	progress.reset()
+	if progress.snapshot() != nil {
+		t.Fatal("kept a finished download")
+	}
+}
+
+func TestClaudeDownloadReportsResumedProgress(t *testing.T) {
+	payload := []byte("pretend executable")
+	half := len(payload) / 2
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(len(payload)-half))
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(payload[half:])
+	}))
+	defer server.Close()
+	target := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(target+".partial", payload[:half], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	progress := &claudeProgress{}
+	err := resumeDownload(context.Background(), server.Client(), server.URL, target+".partial", progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := progress.snapshot()
+	if got.ReceivedBytes != int64(len(payload)) || got.TotalBytes != int64(len(payload)) {
+		t.Fatalf("got %+v", got)
 	}
 }

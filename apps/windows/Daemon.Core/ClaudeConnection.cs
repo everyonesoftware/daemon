@@ -8,6 +8,32 @@ public static class ClaudeConnection
     public static bool IsPending(JsonNode? status) =>
         status.Text("state") is "preparing" or "awaiting_code" or "verifying";
 
+    public sealed record Download(int Percent, string Figures, string Left);
+
+    /// <summary>The server reports a download only while a sign-in waits for Claude Code.</summary>
+    public static Download? DownloadProgress(JsonNode? status)
+    {
+        if (status.Text("state") != "preparing" || status?["download"] is not JsonNode download)
+            return null;
+        static double Number(JsonNode node, string key) =>
+            node[key] is JsonValue value && value.TryGetValue(out double number) ? number : 0;
+        double total = Number(download, "total_bytes");
+        if (total <= 0) return null;
+        int percent = (int)(Math.Clamp(Number(download, "received_bytes"), 0, total) * 100 / total);
+        double speed = Number(download, "bytes_per_second") / 1e6;
+        string rate = speed <= 0 ? ""
+            : " · " + speed.ToString(speed < 10 ? "0.0" : "0") + " MB/s";
+        long seconds = (long)Number(download, "seconds_left");
+        long minutes = (long)Math.Round(seconds / 60.0);
+        string left = percent >= 100 ? "Verifying the download…"
+            : seconds <= 0 ? "Estimating time left…"
+            : seconds == 1 ? "About 1 second left"
+            : seconds < 60 ? $"About {seconds} seconds left"
+            : minutes == 1 ? "About 1 minute left"
+            : $"About {minutes} minutes left";
+        return new(percent, percent + "%" + rate, left);
+    }
+
     public static Uri LoginUri(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https"
@@ -23,6 +49,7 @@ public static class ClaudeConnection
         if (!status.Flag("supported")) return "Unavailable on this server";
         if (status.Flag("connected"))
             return status.Flag("active") ? "Connected · used for new messages" : "Connected";
+        if (DownloadProgress(status) is not null) return "Downloading";
         if (IsPending(status)) return "Signing in";
         if (status.Flag("active")) return "Sign-in required";
         return status.Text("state") == "unavailable" ? "Unavailable" : "Not connected";

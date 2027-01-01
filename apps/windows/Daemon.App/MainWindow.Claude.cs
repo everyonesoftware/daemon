@@ -156,6 +156,7 @@ public sealed partial class MainWindow
         C<TextBlock>("ClaudeBadge").Text = ClaudeConnection.StatusLabel(claude) + "  ↻";
         AutomationProperties.SetName(C<Button>("RefreshClaude"),
             "Refresh Claude connection status: " + ClaudeConnection.StatusLabel(claude));
+        var download = ClaudeConnection.DownloadProgress(claude);
         string plan = claude.Text("plan");
         SetSettingsText("ClaudeAccount", string.Join(" · ", new[]
             { claude.Text("email"), plan == "" ? "" : plan + " plan" }.Where(part => part != "")));
@@ -163,11 +164,19 @@ public sealed partial class MainWindow
         SetSettingsText("ClaudeMessage",
             claude is null ? "The Claude status could not be read. An older Daemon server does not offer it."
             : !supported ? "The Claude connection requires the Linux Daemon server."
+            : download is not null ? "Downloading Claude Code to your server"
             : phase == "preparing" ? "Getting Claude Code ready. The first time, the server downloads about 320 MB."
             : phase == "verifying" ? "Checking the code…"
             : phase == "awaiting_code" ? "Open Claude’s sign-in page, approve access, then paste the code it shows you. Daemon passes the code to Claude Code on your server and does not keep it."
             : connected ? "" : "Use your own Claude subscription in Daemon.");
         static Visibility Show(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+        C<StackPanel>("ClaudeDownload").Visibility = Show(download is not null);
+        if (download is not null)
+        {
+            C<ProgressBar>("ClaudeDownloadBar").Value = download.Percent;
+            C<TextBlock>("ClaudeDownloadRate").Text = download.Figures;
+            C<TextBlock>("ClaudeDownloadLeft").Text = download.Left;
+        }
         C<Button>("ClaudeSignIn").Visibility = Show(supported && !connected && !pending && phase != "unavailable");
         C<StackPanel>("ClaudePending").Visibility = Show(phase == "awaiting_code");
         C<Button>("ClaudeCancel").Visibility = Show(pending);

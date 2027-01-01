@@ -84,6 +84,8 @@ type claudeStatus struct {
 	Plan      string       `json:"plan,omitempty"`
 	Error     string       `json:"error,omitempty"`
 	Usage     *claudeUsage `json:"usage"`
+	// Present only while a sign-in waits for Claude Code to arrive.
+	Download *claudeDownload `json:"download,omitempty"`
 }
 
 func newClaudeService(accounts *accountStore) *claudeService {
@@ -261,6 +263,9 @@ func (s *claudeService) status(ctx context.Context, user authUser) (claudeStatus
 		state, loginURL, problem, done := attempt.snapshot()
 		if !done {
 			view.State, view.AttemptID, view.LoginURL, view.Error = state, attempt.id, loginURL, problem
+			if state == "preparing" {
+				view.Download = s.runtime.progress.snapshot()
+			}
 			return view, nil
 		}
 		a.attempt, a.checkedAt, a.lastError, view.Error = nil, time.Time{}, problem, problem

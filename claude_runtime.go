@@ -29,8 +29,9 @@ var claudePlatforms = map[string]struct{ name, sha256 string }{
 var errClaudeRuntime = errors.New("Claude Code could not be prepared")
 
 type claudeRuntime struct {
-	dir string
-	mu  sync.Mutex
+	dir      string
+	mu       sync.Mutex
+	progress claudeProgress
 }
 
 func claudeSupported() bool {
@@ -65,7 +66,9 @@ func (r *claudeRuntime) ensure(ctx context.Context) (string, error) {
 	}
 	url := "https://downloads.claude.ai/claude-code-releases/" + claudeVersion + "/" + platform.name + "/claude"
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if err := downloadVerified(ctx, client, url, platform.sha256, r.path()); err != nil {
+	defer r.progress.reset()
+	err := downloadVerified(ctx, client, url, platform.sha256, r.path(), &r.progress)
+	if err != nil {
 		return "", err
 	}
 	return r.path(), nil
@@ -73,11 +76,14 @@ func (r *claudeRuntime) ensure(ctx context.Context) (string, error) {
 
 // downloadVerified resumes an interrupted download and installs the file
 // atomically once its SHA-256 matches.
-func downloadVerified(ctx context.Context, client *http.Client, url, checksum, target string) error {
+func downloadVerified(
+	ctx context.Context, client *http.Client, url, checksum, target string,
+	progress *claudeProgress,
+) error {
 	partial := target + ".partial"
 	var err error
 	for attempt := 0; attempt < 6; attempt++ {
-		if err = resumeDownload(ctx, client, url, partial); err == nil || ctx.Err() != nil {
+		if err = resumeDownload(ctx, client, url, partial, progress); err == nil || ctx.Err() != nil {
 			break
 		}
 		select {
@@ -108,7 +114,9 @@ func downloadVerified(ctx context.Context, client *http.Client, url, checksum, t
 	return nil
 }
 
-func resumeDownload(ctx context.Context, client *http.Client, url, partial string) error {
+func resumeDownload(
+	ctx context.Context, client *http.Client, url, partial string, progress *claudeProgress,
+) error {
 	file, err := os.OpenFile(partial, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
@@ -134,10 +142,13 @@ func resumeDownload(ctx context.Context, client *http.Client, url, partial strin
 		return err
 	}
 	defer response.Body.Close()
+	// Where this response starts in the file.
+	offset := info.Size()
 	switch {
 	case response.StatusCode == http.StatusRequestedRangeNotSatisfiable && info.Size() > 0:
 		return nil // already complete; the checksum decides
 	case response.StatusCode == http.StatusOK:
+		offset = 0
 		if err := file.Truncate(0); err != nil {
 			return err
 		}
@@ -148,6 +159,12 @@ func resumeDownload(ctx context.Context, client *http.Client, url, partial strin
 		return errClaudeRuntime
 	}
 	// A release is about 320 MB; refuse anything far larger.
-	_, err = io.Copy(file, io.LimitReader(response.Body, 1<<30))
+	total := int64(0)
+	if response.ContentLength > 0 {
+		total = offset + response.ContentLength
+	}
+	progress.begin(offset, total)
+	body := claudeProgressReader{io.LimitReader(response.Body, 1<<30), progress}
+	_, err = io.Copy(file, body)
 	return err
 }

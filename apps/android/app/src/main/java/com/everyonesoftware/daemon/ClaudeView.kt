@@ -27,11 +27,40 @@ internal fun validatedClaudeLoginUrl(value: String): String {
  return value
 }
 
+/** The server reports a download only while a sign-in waits for Claude Code. */
+internal data class ClaudeDownload(val fraction: Float, val figures: String, val left: String)
+
+internal fun claudeDownload(claude: JsonObject?): ClaudeDownload? {
+ if (claude?.text("state") != "preparing") return null
+ val download = claude["download"] as? JsonObject ?: return null
+ val total = download.number("total_bytes")?.takeIf { it > 0 } ?: return null
+ val received = (download.number("received_bytes") ?: 0.0).coerceIn(0.0, total)
+ val percent = (received * 100 / total).toInt()
+ val speed = (download.number("bytes_per_second") ?: 0.0) / 1e6
+ val rate = when {
+  speed <= 0 -> ""
+  speed < 10 -> " · %.1f MB/s".format(speed)
+  else -> " · ${Math.round(speed)} MB/s"
+ }
+ val seconds = (download.number("seconds_left") ?: 0.0).toLong()
+ val minutes = Math.round(seconds / 60.0)
+ val left = when {
+  percent >= 100 -> "Verifying the download…"
+  seconds <= 0 -> "Estimating time left…"
+  seconds == 1L -> "About 1 second left"
+  seconds < 60 -> "About $seconds seconds left"
+  minutes == 1L -> "About 1 minute left"
+  else -> "About $minutes minutes left"
+ }
+ return ClaudeDownload(percent / 100f, "$percent%$rate", left)
+}
+
 internal fun claudeStatusLabel(state: AgentState): String {
  val claude = state.claude ?: return if (state.busy) "Loading…" else "Status unavailable"
  return when {
   !claude.flag("supported") -> "Unavailable on this server"
   claude.flag("connected") -> if (claude.flag("active")) "Connected · used for new messages" else "Connected"
+  claudeDownload(claude) != null -> "Downloading"
   claude.text("state") in claudePendingStates -> "Signing in"
   claude.flag("active") -> "Sign-in required"
   claude.text("state") == "unavailable" -> "Status unavailable"
@@ -77,6 +106,16 @@ internal fun claudeWindowText(name: String, usage: JsonObject?, key: String): St
    when {
     claude == null -> Text("The Claude status could not be read. An older Daemon server does not offer it.")
     !supported -> Text("The Claude connection requires the Linux Daemon server.")
+    claudeDownload(claude) != null -> claudeDownload(claude)?.let { download ->
+     Text("Downloading Claude Code to your server")
+     LinearProgressIndicator(progress = { download.fraction }, modifier = Modifier.fillMaxWidth())
+     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Text(download.figures, style = MaterialTheme.typography.bodySmall)
+      Text(download.left, style = MaterialTheme.typography.bodySmall)
+     }
+     Text("You can leave Settings; the download continues.",
+      style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     phase == "preparing" -> Text("Getting Claude Code ready. The first time, the server downloads about 320 MB.")
     phase == "verifying" -> Text("Checking the code…")
     phase == "awaiting_code" -> {
