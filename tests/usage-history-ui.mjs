@@ -322,13 +322,51 @@ for (const range of ['24h','week']) {
 }
 env.closeHistory();
 console.log('PASS historical reset annotations in 24-hour and week views');
+const weekly={...data,provider:'claude',scope:'Claude',gap_seconds:960,window_id:'seven_day',reset_at:now+200000,
+  windows:[{id:'seven_day',label:'Weekly window'},{id:'five_hour',label:'5-hour window'}],
+  points:points.map(p=>({...p,reset_at:now+200000}))};
+const claude={...weekly,five_hour:{...weekly,window_id:'five_hour',reset_at:now+7200,remaining_percent:28,
+  points:points.map(p=>({...p,reset_at:now+7200,remaining_percent:p.remaining_percent-12}))}};
+const claudeCalls=[];
+env.fetch=async url=>{claudeCalls.push(url);return {ok:true,json:async()=>claude};};
+await env.openHistory('claude',el('usage-history-open-claude'));
+assert.equal(el('usage-history-value').textContent,'40% left');
+assert.equal(el('usage-history-value-five').textContent,'28% left');
+assert.equal(el('usage-history-stat-five').hidden,false);
+assert.equal(el('usage-history-panel-five').hidden,false);
+assert.equal(el('usage-history-window-label').hidden,true,'Both windows show, so there is nothing to select');
+assert.match(el('usage-history-plot').innerHTML,/id="usage-history-chart"/);
+assert.match(el('usage-history-plot-five').innerHTML,/id="usage-history-chart-five"/);
+const axisX=id=>el(id).innerHTML.match(/id="usage-history-now[^"]*" x1="([\d.]+)"/)[1];
+assert.equal(axisX('usage-history-plot'),axisX('usage-history-plot-five'),'Both plots share one time axis');
+for (const id of ['usage-history-plot','usage-history-plot-five']) {
+  const [,endX]=el(id).innerHTML.match(/class="usage-history-forecast"[^>]* L ([\d.]+) /);
+  assert.ok(Number(endX)<=786,'A projection is cut at the shared axis instead of widening it');
+}
+assert.match(el('usage-history-rate-five').textContent,/^Lifetime average: 1,440% \/ day$/);
+const press=(id,k)=>el(id).onkeydown({key:k,target:el(id),preventDefault(){},stopPropagation(){}});
+press('usage-history-chart','Home');press('usage-history-chart','Enter');
+press('usage-history-chart-five','Home');
+assert.match(el('usage-history-tip-text').textContent,/100% remaining/);
+assert.match(el('usage-history-tip-text-five').textContent,/88% remaining/,'Each plot inspects its own readings');
+el('usage-history-range').value='week';await el('usage-history-range').listeners.change();
+assert.doesNotMatch(claudeCalls.at(-1),/window_id/,'A refresh keeps asking for both windows');
+env.fetch=async()=>{throw new Error('offline');};await env.readHistory();
+assert.equal(el('usage-history-estimate-five').textContent,'','A failed refresh marks both windows stale');
+env.closeHistory();
+env.fetch=async()=>({ok:true,json:async()=>weekly});
+await env.openHistory('claude',el('usage-history-open-claude'));
+assert.equal(el('usage-history-panel-five').hidden,true,'A single window keeps the single plot');
+assert.equal(el('usage-history-window-label').hidden,false);
+env.closeHistory();
+console.log('PASS stacked Claude windows with one shared axis and separate inspection');
 // Native dialog, SVG pointer capture and real keyboard focus are not emulated by
 // the VM. --browser exercises the exact production controller/CSS in isolation;
 // the production-router suite separately covers auth, storage and ledger reads.
 if (process.argv.includes('--browser')) {
   const style=html.match(/<style>([\s\S]*?)<\/style>/)[1];
   const dialog=html.match(/<dialog id="usage-history-dialog"[\s\S]*?<\/dialog>/)[0];
-  const buttons=['chatgpt','brave'].map(p=>html.match(new RegExp('<button id="usage-history-open-'+p+'"[^>]*>[\\s\\S]*?<\\/button>'))[0].replace(' disabled','')).join('');
+  const buttons=['chatgpt','claude','brave'].map(p=>html.match(new RegExp('<button id="usage-history-open-'+p+'"[^>]*>[\\s\\S]*?<\\/button>'))[0].replace(' disabled','')).join('');
   const page='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+style+'</style>'+buttons+dialog+'<script>let activeProfileID="p1";const settingsPanel={hidden:false},chatApp={hidden:false};'+modelSource+controllerSource+'</script>';
   const calls=[];let capDisabled=false,sparseHistory=false,dailyHistory=false,readingDelay=0,gapHistory=false,sessionHistory=false,resetHistory=false,steepHistory=false;
   const server=createServer((req,res)=>{
@@ -339,6 +377,14 @@ if (process.argv.includes('--browser')) {
     if(dailyHistory)Object.assign(result,{remaining_percent:dailyData.remaining_percent,lifetime_average:lifetime(16,t),reset_at:t+604800,points:(dailyHistory==='idle'?idleHourData.points:dailyPoints).map(p=>({...p,at:p.at-now+t,reset_at:t+604800}))});
     if(dailyHistory==='stairs')Object.assign(result,{remaining_percent:29,lifetime_average:lifetime(24,t),reset_at:t+241920,points:Array.from({length:481},(_,i)=>({at:t-28800+i*60,remaining_percent:37-Math.floor(i/60),reset_at:t+241920}))});
     if(url.pathname==='/api/research/history')Object.assign(result,{provider:'brave',scope:'Brave Search · Daemon cap',gap_seconds:0,remaining_count:80,remaining_percent:80,lifetime_average:lifetime(40,t),points:[{at:t-7200,remaining_percent:100},{at:t-1800,remaining_percent:90},{at:t,remaining_percent:80}],...(capDisabled?{remaining_percent:null,points:[],warning:'Daemon cap is disabled'}:{})});
+    if(url.pathname==='/api/claude/history') {
+      const shift=list=>list.map(p=>({...p,at:p.at-now+t,reset_at:p.reset_at-now+t}));
+      res.writeHead(200,{'Content-Type':'application/json'});
+      res.end(JSON.stringify({...claude,observed_at:t,reset_at:t+200000,points:shift(claude.points),lifetime_average:lifetime(10,t),
+        five_hour:{...claude.five_hour,observed_at:t,reset_at:t+7200,points:shift(claude.five_hour.points),
+          lifetime_average:lifetime(240,t)}}));
+      return;
+    }
     if(url.searchParams.get('window_id')==='five')Object.assign(result,{scope:'ChatGPT · 5-hour allowance',window_id:'five'});
     if(sparseHistory) {
       result.points=result.points.slice(-4);
@@ -375,13 +421,13 @@ if (process.argv.includes('--browser')) {
         await cdp('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<500});
         await js('(async()=>{await usageHistoryRead();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));})()');
         for(const offset of [6,18]){
-          const probe=await js(`(()=>{const path=document.querySelector(${JSON.stringify(kind==='recorded'?'.usage-history-recorded':'#usage-history-forecast')}),matrix=path.getScreenCTM(),v=path.getPointAtLength(path.getTotalLength()*${kind==='recorded'?.65:.55}),s=new DOMPoint(v.x,v.y).matrixTransform(matrix),point={x:s.x+${offset},y:s.y};const optionDistance=Math.min(...historyView.options.map(p=>{const q=new DOMPoint(historyView.x(p.at),historyView.y(p.remaining_percent)).matrixTransform(matrix);return Math.hypot(q.x-point.x,q.y-point.y);}));let curveDistance=Infinity;for(const p of document.querySelectorAll('.usage-history-recorded, #usage-history-forecast')){const m=p.getScreenCTM(),length=p.getTotalLength();for(let i=0;i<=1024;i++){const q=p.getPointAtLength(length*i/1024),r=new DOMPoint(q.x,q.y).matrixTransform(m);curveDistance=Math.min(curveDistance,Math.hypot(r.x-point.x,r.y-point.y));}}return {point,optionDistance,curveDistance};})()`);
+          const probe=await js(`(()=>{const path=document.querySelector(${JSON.stringify(kind==='recorded'?'.usage-history-recorded':'#usage-history-forecast')}),matrix=path.getScreenCTM(),v=path.getPointAtLength(path.getTotalLength()*${kind==='recorded'?.65:.55}),s=new DOMPoint(v.x,v.y).matrixTransform(matrix),point={x:s.x+${offset},y:s.y};const optionDistance=Math.min(...historyMain.view.options.map(p=>{const q=new DOMPoint(historyMain.view.x(p.at),historyMain.view.y(p.remaining_percent)).matrixTransform(matrix);return Math.hypot(q.x-point.x,q.y-point.y);}));let curveDistance=Infinity;for(const p of document.querySelectorAll('.usage-history-recorded, #usage-history-forecast')){const m=p.getScreenCTM(),length=p.getTotalLength();for(let i=0;i<=1024;i++){const q=p.getPointAtLength(length*i/1024),r=new DOMPoint(q.x,q.y).matrixTransform(m);curveDistance=Math.min(curveDistance,Math.hypot(r.x-point.x,r.y-point.y));}}return {point,optionDistance,curveDistance};})()`);
           assert.ok(probe.optionDistance>12,kind+' probe must not activate a raw reading or threshold dot: '+JSON.stringify(probe));
           assert.ok(offset===6?probe.curveDistance<7:probe.curveDistance>12,kind+' probe has the intended screen-space distance: '+JSON.stringify(probe));
           await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...probe.point});
           assert.equal(await js("document.getElementById('usage-history-tooltip').hidden"),offset>12,kind+' curve '+offset+' CSS px sideways at width '+width+' must '+(offset<12?'inspect':'reject')+' the actual visible path');
           if(offset<12){
-            assert.equal(await js('historyView.options.some(p=>p.at===historySelection.at && p.remaining_percent===historySelection.remaining_percent && p.kind===historySelection.kind)'),true,'Near-curve inspection selects an existing reading/threshold/forecast option, never a fitted balance');
+            assert.equal(await js('historyMain.view.options.some(p=>p.at===historyMain.selection.at && p.remaining_percent===historyMain.selection.remaining_percent && p.kind===historyMain.selection.kind)'),true,'Near-curve inspection selects an existing reading/threshold/forecast option, never a fitted balance');
             assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),kind==='recorded'?/Recorded|Approximate threshold crossing/:/Lifetime average/,'Near-curve inspection retains the existing option provenance');
           }
         }
@@ -462,7 +508,7 @@ if (process.argv.includes('--browser')) {
     await until("!!document.getElementById('usage-history-forecast')");
     assert.equal(await js("document.querySelectorAll('#usage-history-forecast-daily').length"),0);
     assert.equal(await js("document.getElementById('usage-history-forecast').getAttribute('stroke-dasharray')"),'10 6');
-    assert.equal(await js("(()=>{const p=document.getElementById('usage-history-forecast'),a=p.getPointAtLength(0),b=p.getPointAtLength(p.getTotalLength()),f=historyView.forecast;return Math.abs(a.x-historyView.x(f.start.at))<.05&&Math.abs(a.y-historyView.y(52))<.05&&Math.abs(b.x-historyView.x(f.end.at))<.05&&Math.abs(b.y-historyView.y(0))<.05;})()"),true,'The full line runs from the latest 52% balance to lifetime depletion, even beyond the default time horizon');
+    assert.equal(await js("(()=>{const p=document.getElementById('usage-history-forecast'),a=p.getPointAtLength(0),b=p.getPointAtLength(p.getTotalLength()),f=historyMain.view.forecast;return Math.abs(a.x-historyMain.view.x(f.start.at))<.05&&Math.abs(a.y-historyMain.view.y(52))<.05&&Math.abs(b.x-historyMain.view.x(f.end.at))<.05&&Math.abs(b.y-historyMain.view.y(0))<.05;})()"),true,'The full line runs from the latest 52% balance to lifetime depletion, even beyond the default time horizon');
     await js("document.getElementById('usage-history-chart').focus()");await press('End');await js('renderUsageHistory()');await press('Enter');
     assert.match(await js("document.getElementById('usage-history-tip-text').textContent"),/Lifetime average.*pinned/,'Real keyboard inspection identifies the lifetime-average projection');
     await press('Escape');
@@ -585,6 +631,22 @@ if (process.argv.includes('--browser')) {
     }
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});await js("document.getElementById('usage-history-close').click()");sessionHistory=false;
     console.log('PASS Chromium usage-only hover, blank-space rejection, mouse/touch pinning, keyboard redraw, popup bounds and outside dismissal');
+    await js("document.getElementById('usage-history-close').click()");
+    await js("document.getElementById('usage-history-range').value='24h';document.getElementById('usage-history-open-claude').click()");
+    await until("!!document.getElementById('usage-history-chart-five')");
+    for(const [width,height] of [[1280,900],[390,844],[320,640]]){
+      await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
+      await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      assert.equal(await js("(()=>{const d=document.getElementById('usage-history-dialog');return d.scrollWidth<=d.clientWidth;})()"),true,'Stacked plots fit width '+width);
+      assert.equal(await js("(()=>{const a=document.getElementById('usage-history-chart').getBoundingClientRect(),b=document.getElementById('usage-history-chart-five').getBoundingClientRect();return a.bottom<=b.top&&Math.abs(a.left-b.left)<1&&Math.abs(a.width-b.width)<1;})()"),true,'Weekly sits above 5-hour on the same horizontal scale at '+width);
+      if(process.env.UI_SCREENSHOTS){const {data}=await cdp('Page.captureScreenshot',{format:'png'});await writeFile(join(process.env.UI_SCREENSHOTS,'history-claude-'+width+'.png'),Buffer.from(data,'base64'));}
+    }
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await js("document.getElementById('usage-history-chart-five').focus()");await press('Home');await press('Enter');
+    assert.equal(await js("document.getElementById('usage-history-unpin-five').hidden"),false,'The 5-hour plot pins its own reading');
+    assert.equal(await js("document.getElementById('usage-history-tooltip').hidden"),true);
+    await press('Escape');await press('Escape');
+    console.log('PASS Chromium stacked Claude plots at desktop and phone widths');
     capDisabled=true;await js("document.getElementById('usage-history-open-brave').click()");await until("document.getElementById('usage-history-message').textContent.includes('disabled')");
     assert.equal(await js("document.getElementById('usage-history-plot').childElementCount"),0);assert.equal(await js("document.getElementById('usage-history-window-label').hidden"),true);
     assert.equal(await js("document.getElementById('usage-history-legend').getClientRects().length"),0,'Disabled cap has no chart legend');

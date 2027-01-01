@@ -83,7 +83,7 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 		return h, nil
 	}
 	args := []any{entry.userID, entry.view.ProfileID, entry.record.ConnectionID, entry.identityKey}
-	args, start, err := s.readObservations(&h, args, rangeID, windowID)
+	args, start, err := s.readObservations(&h, args, rangeID, windowID, 0)
 	if err != nil || h.WindowID == "" {
 		return h, err
 	}
@@ -97,7 +97,9 @@ func (s *usageService) history(entry *usageSession, rangeID, windowID string) (u
 
 // readObservations fills h from one account scope. It returns the selected window's scope and
 // the range start for session estimates; h.WindowID stays empty when nothing was recorded.
-func (s *usageService) readObservations(h *usageHistory, args []any, rangeID, windowID string) ([]any, int64, error) {
+// A periodStart above zero replaces the window's own, so two windows can share one range.
+func (s *usageService) readObservations(h *usageHistory, args []any, rangeID, windowID string,
+	periodStart int64) ([]any, int64, error) {
 	const scope = `user_id=? AND profile_id=? AND connection_id=? AND identity_key=?`
 	// Only windows from the newest observed snapshot are selectable.
 	rows, err := s.accounts.db.Query(`SELECT window_id,label,minutes FROM usage_observations WHERE `+scope+` AND at=(SELECT MAX(at) FROM usage_observations WHERE `+scope+`) ORDER BY minutes DESC,window_id`, append(append([]any{}, args...), args...)...)
@@ -143,6 +145,9 @@ func (s *usageService) readObservations(h *usageHistory, args []any, rangeID, wi
 	h.RemainingPercent = &remaining
 	if h.ResetAt > 0 && minutes > 0 {
 		h.PeriodStart = h.ResetAt - minutes*60
+	}
+	if periodStart > 0 {
+		h.PeriodStart = periodStart
 	}
 	if h.LifetimeAverage, err = readUsageLifetime(s.accounts.db, args, minutes); err != nil {
 		return nil, 0, errUsageHistoryUnavailable

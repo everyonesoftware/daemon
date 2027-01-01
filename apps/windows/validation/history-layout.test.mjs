@@ -72,8 +72,10 @@ test('plot distinguishes history, reset markers and predictions with keyboard an
   assert.match(plot, /Tapped \+=/);
   assert.match(plot, /Projected · Lifetime average/);
   assert.match(plot, /forecast\.Since/);
-  assert.match(plot, /DrawLine\(Pixel\(from\), Pixel\(to\), Accent, 2, \[1, 5\]\)/);
-  assert.match(plot, /DrawLine\(a, b, Accent, 2, \[8, 6\]\)/);
+  assert.match(plot, /DrawLine\(Pixel\(from\), Pixel\(to\), stroke, 2, \[1, 5\]\)/);
+  assert.match(plot, /DrawLine\(a, b, stroke, 2, \[8, 6\]\)/);
+  assert.match(plot, /stroke = second \? SecondSeries : Accent/);
+  assert.match(dialog, /new UsageHistoryPlot\(panel, range, sharedEnd, second: i == 1\)/);
 });
 
 test('an open dialog refreshes without a loading flash and stops when closed', () => {

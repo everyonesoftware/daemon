@@ -123,8 +123,10 @@ hosted runner's sandbox startup passed.
 
 Choose **View usage history** in the ChatGPT allowance, Claude plan usage, or
 Brave Search usage section. Each popup shows only that provider, with
-**24 hours**, **1 week**, and **Entire period** views. ChatGPT and Claude quota
-windows can be selected independently.
+**24 hours**, **1 week**, and **Entire period** views. ChatGPT quota windows can
+be selected independently. Claude shows both of its windows at once, the weekly
+plot above the five-hour one on the same time axis; **Entire period** means the
+weekly period.
 Milestone dots support hover, drag, tap-to-pin, and keyboard inspection.
 
 ChatGPT allowance observations are collected about once per minute while the

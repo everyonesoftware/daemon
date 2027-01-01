@@ -39,6 +39,8 @@ type usageHistory struct {
 	Stale             bool                  `json:"stale"`
 	GapSeconds        int64                 `json:"gap_seconds"`
 	Warning           string                `json:"warning,omitempty"`
+	// FiveHour is Claude's five-hour window, sent beside the weekly one over the same range.
+	FiveHour *usageHistory `json:"five_hour,omitempty"`
 }
 
 func historyRangeStart(value string, now time.Time, periodStart int64) (int64, error) {

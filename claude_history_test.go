@@ -32,6 +32,21 @@ func TestClaudeHistoryRecordsPlanReadings(t *testing.T) {
 		weekly.RemainingPercent == nil || *weekly.RemainingPercent != 86 || weekly.Stale {
 		t.Fatalf("weekly history: %+v", weekly)
 	}
+	// Without a window the five-hour history comes along; asking for one returns only it.
+	for _, query := range []string{"range=24h", "range=week", "range=period"} {
+		both := h.history(query)
+		five := both.FiveHour
+		if both.WindowID != "seven_day" || five == nil || five.WindowID != "five_hour" ||
+			five.RemainingPercent == nil || *five.RemainingPercent != 70 ||
+			len(five.Points) == 0 || five.FiveHour != nil || five.PeriodStart != both.PeriodStart {
+			t.Fatalf("%s: both windows: %+v %+v", query, both, five)
+		}
+	}
+	for _, query := range []string{"range=24h&window_id=seven_day", "range=24h&window_id=five_hour"} {
+		if one := h.history(query); one.FiveHour != nil {
+			t.Fatalf("%s: unexpected companion: %+v", query, one.FiveHour)
+		}
+	}
 	session := h.history("range=24h&window_id=five_hour")
 	if session.RemainingPercent == nil || *session.RemainingPercent != 70 || len(session.Points) == 0 {
 		t.Fatalf("five-hour history: %+v", session)

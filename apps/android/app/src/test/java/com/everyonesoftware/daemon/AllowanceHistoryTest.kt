@@ -51,4 +51,13 @@ class AllowanceHistoryTest {
   assertEquals(listOf(false, true, false), model.links.map { it.gap })
   assertEquals(listOf(now-8500), model.resets)
  }
+ @Test fun aStackedWindowSharesTheWeeklyAxisAndClipsItsProjection() {
+  val data = parseObject("""{"observed_at":1000000,"reset_at":1018000,"remaining_percent":50,"stale":false,
+   "lifetime_average":{"percent_per_day":10,"since":900000,"covered_seconds":600}}""")
+  val own = allowanceHistory(data, "24h", 1000000)
+  val shared = allowanceHistory(data, "24h", 1000000, 1000600.0)
+  assertEquals(1000600.0, shared.end, 0.0)
+  assertEquals(own.start, shared.start)
+  assertEquals(1000600.0, shared.projection!!.visibleThrough(shared.end), 0.0)
+ }
 }

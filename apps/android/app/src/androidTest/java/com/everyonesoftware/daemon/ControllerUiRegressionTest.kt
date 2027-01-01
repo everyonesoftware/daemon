@@ -53,6 +53,7 @@ class ControllerUiRegressionTest {
       val window=r.requestUrl!!.queryParameter("window_id").takeUnless { it.isNullOrBlank() } ?: "primary"
       """{"provider":"chatgpt","scope":"$profile","window_id":"$window","windows":[{"id":"primary","label":"5-hour window"},{"id":"secondary","label":"Weekly window"}],"observed_at":$now,"period_start":${now-86400},"remaining_percent":40,"reset_at":$reset,"stale":false,"gap_seconds":180,"lifetime_average":{"percent_per_day":600,"since":${now-86400},"covered_seconds":3600},"points":[{"at":${now-3600},"remaining_percent":50,"reset_at":$reset},{"at":$now,"remaining_percent":40,"reset_at":$reset}]}"""
      }
+     "/api/claude/history" -> claudeHistory(java.time.Instant.now().epochSecond)
      "/api/usage/resets/consume" -> if(failConsume) return MockResponse().setResponseCode(503).setBody("""{"error":"Could not verify the reset."}""") else
       """{"outcome":"reset","status":{"profile_id":"$profile","connection_id":"connection","state":"connected","available":true,"resets":{"available_count":0,"expirations":[],"details_complete":true,"history":[{"kind":"used","at":1796000000},{"kind":"expired","at":1795050000}]}}}"""
      "/api/research/settings" -> """{"settings":{"revision":"current-revision","configured":true,"budget":{"enabled":true,"maximum":123,"period":"month","timezone":"America/Los_Angeles"}}}"""
@@ -87,6 +88,16 @@ class ControllerUiRegressionTest {
     assertNotNull("Fixture Settings failed: ${controller.state.value.error}; requests=${requests.map { it.path }}",controller.state.value.researchSettings)
    }
   }
+  // A week of weekly readings, with the current five-hour window beside them.
+  private fun claudeHistory(now: Long): String {
+   fun window(id: String, reset: Long, left: Int, points: List<String>, extra: String="") =
+    """{"provider":"claude","scope":"Claude","window_id":"$id","observed_at":$now,"gap_seconds":960,"stale":false,"period_start":${now-374400},"reset_at":$reset,"remaining_percent":$left,"lifetime_average":{"percent_per_day":11,"since":${now-1209600},"covered_seconds":600000},"points":[${points.joinToString(",")}]$extra}"""
+   fun points(reset: Long, from: Int, start: Int, end: Int) = (from downTo 0 step 300).map {
+    """{"at":${now-it},"remaining_percent":${end+(start-end)*it.toLong()/from},"reset_at":$reset}"""
+   }
+   val session=window("five_hour",now+9000,28,points(now+9000,9000,100,28))
+   return window("seven_day",now+230400,48,points(now+230400,86400,65,48),""","five_hour":$session""")
+  }
   fun click(label: String) {
    compose.onNodeWithTag("settings-detail").performScrollToNode(hasText(label))
    compose.onNodeWithText(label).performClick()
@@ -115,6 +126,21 @@ class ControllerUiRegressionTest {
    val history=f.requests.filter { it.requestUrl!!.encodedPath=="/api/usage/history" }.map { it.requestUrl!! }
    assertEquals(listOf("24h", "week", "week"),history.map { it.queryParameter("range") })
    assertEquals(listOf("", "primary", "secondary"),history.map { it.queryParameter("window_id") })
+  }
+ }
+ @Test fun claudeHistoryStacksWeeklyAboveFiveHourWithoutASelector() {
+  Fixture(history=true).use { f ->
+   compose.runOnUiThread { f.controller.history("claude") }
+   compose.waitUntil(10000) { f.controller.state.value.history!=null }
+   compose.onNodeWithText("48% left").assertIsDisplayed()
+   compose.onNodeWithText("28% left").assertIsDisplayed()
+   compose.onNodeWithText("Weekly window").assertDoesNotExist()
+   val weekly=compose.onNodeWithTag("allowance-chart").fetchSemanticsNode().boundsInRoot
+   val session=compose.onNodeWithTag("allowance-chart-five").fetchSemanticsNode().boundsInRoot
+   assertTrue(weekly.bottom <= session.top)
+   assertEquals(weekly.width,session.width,1f)
+   assertEquals(listOf(""),f.requests.filter { it.requestUrl!!.encodedPath=="/api/claude/history" }
+    .map { it.requestUrl!!.queryParameter("window_id") })
   }
  }
  @Test fun inlineSearchScopeSelectionDoesNotApproveUntilPrimaryAction() {

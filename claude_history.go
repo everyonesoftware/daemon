@@ -69,7 +69,28 @@ func (s *usageService) recordClaudeUsage(ctx context.Context, userID, email stri
 	return nil
 }
 
+// claudeHistory returns one window's history. Without a windowID that is the weekly window,
+// with the five-hour window beside it so that clients can chart both.
 func (s *usageService) claudeHistory(userID, email, rangeID, windowID string) (usageHistory, error) {
+	h, err := s.claudeWindowHistory(userID, email, rangeID, windowID, 0)
+	if err != nil || windowID != "" || h.WindowID != "seven_day" {
+		return h, err
+	}
+	for _, window := range h.Windows {
+		if window.ID != "five_hour" {
+			continue
+		}
+		session, err := s.claudeWindowHistory(userID, email, rangeID, window.ID, h.PeriodStart)
+		if err != nil {
+			return h, err
+		}
+		h.FiveHour = &session
+	}
+	return h, nil
+}
+
+func (s *usageService) claudeWindowHistory(userID, email, rangeID, windowID string,
+	periodStart int64) (usageHistory, error) {
 	h := usageHistory{Provider: "claude", Scope: "Claude", Points: []usageHistoryPoint{},
 		Stale: true, GapSeconds: int64(claudeHistoryGap / time.Second)}
 	if _, err := historyRangeStart(rangeID, s.now(), 0); err != nil {
@@ -82,7 +103,7 @@ func (s *usageService) claudeHistory(userID, email, rangeID, windowID string) (u
 		return h, nil
 	}
 	args := claudeHistoryScope(userID, email)
-	args, start, err := s.readObservations(&h, args, rangeID, windowID)
+	args, start, err := s.readObservations(&h, args, rangeID, windowID, periodStart)
 	if err != nil || h.WindowID == "" {
 		return h, err
 	}

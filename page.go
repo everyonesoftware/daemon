@@ -542,24 +542,33 @@ const homePage = `<!doctype html>
     #usage-history-dialog button, #usage-history-dialog select { min-height:36px; padding:6px 11px; border:1px solid #394139; border-radius:5px; background:transparent; color:inherit; }
     #usage-history-dialog select option { background:var(--field); }
     #usage-history-dialog button:hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
-    #usage-history-dialog button:focus-visible, #usage-history-dialog summary:focus-visible, #usage-history-dialog select:focus-visible, #usage-history-chart:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    #usage-history-dialog button:focus-visible, #usage-history-dialog summary:focus-visible, #usage-history-dialog select:focus-visible, #usage-history-chart:focus-visible, #usage-history-chart-five:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
     #usage-history-window-label { display:block; margin-top:10px; font-size:11px; color:var(--muted); }
     #usage-history-window-label[hidden] { display:none; }
     #usage-history-window { margin-left:8px; }
+    #usage-history-stat-five, #usage-history-panel-five { --accent:#6aa9e0; }
+    .history-summary.stacked { display:flex; flex-wrap:wrap; gap:0 44px; }
+    .history-summary.stacked .history-headline { flex-direction:column; gap:0; margin-top:4px; }
+    .history-summary.stacked .history-headline > span { margin-left:0; text-align:left; }
+    .history-stat-name { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:12px; color:var(--muted); }
+    .history-stat-name::before { content:''; width:10px; height:10px; border-radius:2px; background:var(--accent); }
+    .history-panel-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:10px; margin:10px 0 0; font-size:12px; font-weight:600; }
+    .history-panel-title span { color:var(--muted); font-size:11px; font-weight:400; }
+    .history-stat-name[hidden], .history-panel-title[hidden] { display:none; }
     .history-headline { display:flex; align-items:baseline; gap:10px; margin-top:10px; }
     .history-headline strong { font-size:26px; font-weight:500; font-variant-numeric:tabular-nums; }
     .history-headline > span { margin-left:auto; font-size:11px; color:#c6ad7d; text-align:right; }
-    #usage-history-estimate:not(:empty) { margin-top:5px; }
-    #usage-history-estimate.over-budget { color:#c6ad7d; }
+    #usage-history-estimate:not(:empty), #usage-history-estimate-five:not(:empty) { margin-top:5px; }
+    #usage-history-estimate.over-budget, #usage-history-estimate-five.over-budget { color:#c6ad7d; }
     #usage-history-window-label:not([hidden]) { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; margin-top:4px; color:var(--muted); font-size:11px; }
     #usage-history-message { font-size:11px; color:var(--muted); margin-top:8px!important; }
     #usage-history-message:empty { display:none; }
-    #usage-history-chart-wrap { position:relative; margin-top:6px; touch-action:pan-y; }
-    #usage-history-chart { display:block; width:100%; overflow:visible; cursor:crosshair; }
-    #usage-history-tooltip { position:absolute; top:7px; z-index:2; width:260px; max-width:calc(100% - 8px); padding:10px 30px 10px 12px; border:1px solid #394139; border-radius:6px; background:var(--field); box-shadow:0 6px 22px #0003; pointer-events:none; font-size:11px; line-height:1.6; white-space:pre-line; }
-    #usage-history-tooltip.pinned { border-color:var(--accent); }
-    #usage-history-unpin { position:absolute; top:3px; right:3px; min-height:28px!important; padding:0 6px!important; border:0!important; pointer-events:auto; }
-    #usage-history-estimate { color:var(--accent); font-size:14px; }
+    #usage-history-chart-wrap, #usage-history-chart-wrap-five { position:relative; margin-top:6px; touch-action:pan-y; }
+    #usage-history-chart, #usage-history-chart-five { display:block; width:100%; overflow:visible; cursor:crosshair; }
+    #usage-history-tooltip, #usage-history-tooltip-five { position:absolute; top:7px; z-index:2; width:260px; max-width:calc(100% - 8px); padding:10px 30px 10px 12px; border:1px solid #394139; border-radius:6px; background:var(--field); box-shadow:0 6px 22px #0003; pointer-events:none; font-size:11px; line-height:1.6; white-space:pre-line; }
+    #usage-history-tooltip.pinned, #usage-history-tooltip-five.pinned { border-color:var(--accent); }
+    #usage-history-unpin, #usage-history-unpin-five { position:absolute; top:3px; right:3px; min-height:28px!important; padding:0 6px!important; border:0!important; pointer-events:auto; }
+    #usage-history-estimate, #usage-history-estimate-five { color:var(--accent); font-size:14px; }
     .history-legend:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
     .history-legend > span:not([hidden]) { display:inline-flex; align-items:center; gap:6px; }
     .history-legend i { width:20px; border-top:2px solid var(--accent); }
@@ -916,11 +925,15 @@ const homePage = `<!doctype html>
   </dialog>
   <dialog id="usage-history-dialog" aria-labelledby="usage-history-title">
     <header class="history-top"><div><h2 id="usage-history-title">Usage history</h2></div><div class="history-popup-actions"><label><span class="history-range-label">History</span><select id="usage-history-range"><option value="24h">24 hours</option><option value="week">1 week</option><option value="period">Entire period</option></select></label><button id="usage-history-close" type="button" aria-label="Close usage history">×</button></div></header>
-    <div class="history-headline"><strong id="usage-history-value">Unavailable</strong><span id="usage-history-reset"></span></div>
-    <p id="usage-history-estimate"></p>
+    <div id="usage-history-summary" class="history-summary">
+      <div><span id="usage-history-name" class="history-stat-name" hidden>Weekly</span><div class="history-headline"><strong id="usage-history-value">Unavailable</strong><span id="usage-history-reset"></span></div><p id="usage-history-estimate"></p></div>
+      <div id="usage-history-stat-five" hidden><span class="history-stat-name">5-hour</span><div class="history-headline"><strong id="usage-history-value-five"></strong><span id="usage-history-reset-five"></span></div><p id="usage-history-estimate-five"></p></div>
+    </div>
     <label id="usage-history-window-label" hidden>Allowance window <select id="usage-history-window"></select></label>
     <p id="usage-history-message" role="status"></p>
+    <h3 id="usage-history-panel-title" class="history-panel-title" hidden>Weekly<span id="usage-history-rate"></span></h3>
     <div id="usage-history-chart-wrap"><div id="usage-history-plot"></div><div id="usage-history-tooltip" role="status" hidden><span id="usage-history-tip-text"></span><button id="usage-history-unpin" type="button" aria-label="Unpin selected point" hidden>×</button></div></div>
+    <div id="usage-history-panel-five" hidden><h3 class="history-panel-title">5-hour<span id="usage-history-rate-five"></span></h3><div id="usage-history-chart-wrap-five"><div id="usage-history-plot-five"></div><div id="usage-history-tooltip-five" role="status" hidden><span id="usage-history-tip-text-five"></span><button id="usage-history-unpin-five" type="button" aria-label="Unpin selected 5-hour point" hidden>×</button></div></div></div>
     <p id="usage-history-instructions" class="visually-hidden">Hover to inspect. Click or tap to pin. Drag to explore. Use arrow keys, Home and End to select points; Enter or Space to pin; Escape to clear selection.</p>
     <div id="usage-history-legend" class="history-legend" hidden><span><i aria-hidden="true"></i>Recorded</span><span id="usage-history-average" hidden><i class="projected" aria-hidden="true"></i><span id="usage-history-average-rate"></span></span></div>
     <div id="usage-history-selection" class="visually-hidden" aria-live="polite"></div>
@@ -1465,8 +1478,12 @@ const homePage = `<!doctype html>
       const historyEl = id => document.getElementById('usage-history-' + id);
       const historyDialog = historyEl('dialog');
       let historyProvider = '', historyProfile = '', historyWindow = '', historyData = null;
-      let historyEpoch = 0, historyController = null, historyOrigin = null, historyView = null;
-      let historyPinned = false, historyDragging = false, historyIndex = 0, historySelection = null;
+      let historyEpoch = 0, historyController = null, historyOrigin = null;
+      // Claude stacks a second, five-hour plot under the weekly one.
+      const historyPanel = suffix => ({suffix,view:null,pinned:false,dragging:false,index:0,selection:null});
+      const historyMain = historyPanel(''), historyFive = historyPanel('-five');
+      const historyPanels = [historyMain,historyFive];
+      const panelEl = (panel,id) => historyEl(id+panel.suffix);
       const historyPercent = value => Number(value.toFixed(1)).toLocaleString();
       function historyDuration(seconds) {
         const n = Math.abs(seconds);
@@ -1476,154 +1493,189 @@ const homePage = `<!doctype html>
         return historyPercent(value) + (n < 86400 ? ' hour' : ' day') + (value === 1 ? '' : 's');
       }
 
-      function historyClearSelection() {
-        historyPinned = false; historyDragging = false; historySelection = null;
-        historyEl('tooltip').hidden = true; historyEl('unpin').hidden = true;
-        historyEl('cursor')?.setAttribute('visibility','hidden');
+      function historyClearSelection(panel) {
+        if (!panel) { historyPanels.forEach(historyClearSelection); return; }
+        panel.pinned = false; panel.dragging = false; panel.selection = null;
+        panelEl(panel,'tooltip').hidden = true; panelEl(panel,'unpin').hidden = true;
+        panelEl(panel,'cursor')?.setAttribute('visibility','hidden');
       }
-      function historyInspect(point, announce = false) {
-        if (!point || !historyView) return;
-        historySelection = point;
+      function historyInspect(panel, point, announce = false) {
+        if (!point || !panel.view) return;
+        panel.selection = point;
         const projected = point.kind?.startsWith('forecast'), milestone = point.kind?.includes('milestone');
-        const provenance = projected ? 'Projected · ' + historyEl('average-rate').textContent + ' · Tracking since ' + new Date(historyView.forecast.since*1000).toLocaleDateString() : milestone ? (historyData.provider === 'brave' ? 'Recorded threshold crossing' : 'Approximate threshold crossing') : 'Recorded';
-        const text = historyPercent(point.remaining_percent) + '% remaining · ' + new Date(point.at*1000).toLocaleString() + ' · ' + provenance + (historyPinned ? ' · pinned' : '');
-        historyEl('tip-text').textContent = text;
-        const tip = historyEl('tooltip'); tip.hidden = false; tip.classList.toggle('pinned',historyPinned);
-        historyEl('unpin').hidden = !historyPinned;
+        const provenance = projected ? 'Projected · Lifetime average: ' + historyPercent(panel.view.forecast.percentPerDay) + '% / day · Tracking since ' + new Date(panel.view.forecast.since*1000).toLocaleDateString() : milestone ? (historyData.provider === 'brave' ? 'Recorded threshold crossing' : 'Approximate threshold crossing') : 'Recorded';
+        const text = historyPercent(point.remaining_percent) + '% remaining · ' + new Date(point.at*1000).toLocaleString() + ' · ' + provenance + (panel.pinned ? ' · pinned' : '');
+        panelEl(panel,'tip-text').textContent = text;
+        const tip = panelEl(panel,'tooltip'); tip.hidden = false; tip.classList.toggle('pinned',panel.pinned);
+        panelEl(panel,'unpin').hidden = !panel.pinned;
         const tipWidth=tip.offsetWidth||260, tipHeight=tip.offsetHeight||100;
-        const bounds=historyEl('chart').getBoundingClientRect();
-        tip.style.left = Math.max(4,Math.min(bounds.width-tipWidth-4,historyView.x(point.at)*bounds.width/historyView.width-tipWidth/2)) + 'px';
-        tip.style.top = Math.max(4,Math.min(bounds.height-tipHeight-4,(historyView.y(point.remaining_percent)-historyView.viewTop)*bounds.height/historyView.height-tipHeight-12)) + 'px';
-        historyEl('cursor')?.setAttribute('visibility','visible');
-        for (const key of ['x1','x2']) historyEl('cursor-line')?.setAttribute(key,historyView.x(point.at));
-        historyEl('cursor-point')?.setAttribute('cx',historyView.x(point.at));
-        historyEl('cursor-point')?.setAttribute('cy',historyView.y(point.remaining_percent));
+        const bounds=panelEl(panel,'chart').getBoundingClientRect();
+        tip.style.left = Math.max(4,Math.min(bounds.width-tipWidth-4,panel.view.x(point.at)*bounds.width/panel.view.width-tipWidth/2)) + 'px';
+        tip.style.top = Math.max(4,Math.min(bounds.height-tipHeight-4,(panel.view.y(point.remaining_percent)-panel.view.viewTop)*bounds.height/panel.view.height-tipHeight-12)) + 'px';
+        panelEl(panel,'cursor')?.setAttribute('visibility','visible');
+        for (const key of ['x1','x2']) panelEl(panel,'cursor-line')?.setAttribute(key,panel.view.x(point.at));
+        panelEl(panel,'cursor-point')?.setAttribute('cx',panel.view.x(point.at));
+        panelEl(panel,'cursor-point')?.setAttribute('cy',panel.view.y(point.remaining_percent));
         if (announce) historyEl('selection').textContent = text;
       }
       function renderUsageHistory() {
         if (!historyDialog.open || !historyData) return;
-        const data = historyData, now = Math.floor(Date.now()/1000), model = usageHistoryModel(data,historyEl('range').value,now);
-        const current = typeof data.remaining_percent === 'number' && Number.isFinite(data.remaining_percent) && data.remaining_percent >= 0 && data.remaining_percent <= 100;
+        const data = historyData, now = Math.floor(Date.now()/1000), range = historyEl('range').value;
+        const model = usageHistoryModel(data,range,now);
+        const session = data.provider === 'claude' && data.five_hour ? data.five_hour : null;
+        const stacked = !!session;
+        historyEl('summary').classList.toggle('stacked',stacked);
+        for (const id of ['name','panel-title']) historyEl(id).hidden = !stacked;
+        for (const id of ['stat-five','panel-five']) historyEl(id).hidden = !stacked;
 
-        historyEl('value').textContent = current ? (data.provider === 'brave' && typeof data.remaining_count === 'number' ? data.remaining_count.toLocaleString() + ' searches left' : historyPercent(data.remaining_percent) + '% left') : 'Unavailable';
-        historyEl('reset').textContent = data.reset_at > now ? 'Resets in ' + historyDuration(data.reset_at-now) : 'Reset time unavailable';
         const readingAge = Number.isFinite(data.observed_at) && data.observed_at > 0 ? Math.max(0,now-data.observed_at) : null;
         const outdated = data.stale || (readingAge !== null && readingAge > (model.ledger ? 90 : data.gap_seconds > 0 ? data.gap_seconds : 180));
         historyEl('message').textContent = data.warning || (outdated ? (readingAge !== null ? 'Allowance last checked ' + historyDuration(readingAge) + ' ago; current allowance may have changed.' : 'Last-known observations; current allowance may have changed.') : readingAge > (data.provider === 'claude' ? 360 : 60) ? 'Allowance last checked ' + historyDuration(readingAge) + ' ago; updates are delayed.' : '');
-        const availableWindows = data.provider !== 'brave' && Array.isArray(data.windows) ? data.windows.filter(w=>typeof w.id==='string' && typeof w.label==='string') : [];
+        const availableWindows = !stacked && data.provider !== 'brave' && Array.isArray(data.windows) ? data.windows.filter(w=>typeof w.id==='string' && typeof w.label==='string') : [];
         historyEl('window-label').hidden = availableWindows.length < 2;
         const select = historyEl('window'); select.replaceChildren();
         for (const w of availableWindows) { const option = document.createElement('option'); option.value = w.id; option.textContent = w.label; select.append(option); }
         select.value = historyWindow;
+
+        // Both plots share one time axis, set by the weekly window.
+        const lookback = Math.max(60,now-model.start);
+        const future = range === 'period' && data.reset_at > now ? data.reset_at-now : lookback*2/3;
+        const axis = stacked ? {start:model.start,end:now+Math.max(60,future)} : null;
+        const drawn = renderHistoryPanel(historyMain,data,model,now,range,axis);
+        const drawnFive = stacked && renderHistoryPanel(historyFive,session,usageHistoryModel(session,range,now),now,range,axis);
+        if (!stacked) historyClearSelection(historyFive);
+
+        historyEl('legend').hidden = !drawn && !drawnFive;
+        const forecast = model.forecast;
+        historyEl('average').hidden = stacked ? false : !forecast;
+        historyEl('average-rate').textContent = stacked ? 'Projection' : forecast ? 'Lifetime average: ' + historyPercent(forecast.percentPerDay) + '% / day' : '';
+        if (!drawn && !historyEl('message').textContent) historyEl('message').textContent = data.provider === 'brave' && !(typeof data.remaining_percent === 'number') ? 'Daemon cap is disabled. Search tracking continues, but remaining allowance has no percentage until a cap is enabled.' : 'No recorded history for this window yet. Missing data does not mean no allowance remains.';
+      }
+      function renderHistoryPanel(panel, data, model, now, range, axis) {
+        const stacked = !!axis, second = panel === historyFive;
+        const current = typeof data.remaining_percent === 'number' && Number.isFinite(data.remaining_percent) && data.remaining_percent >= 0 && data.remaining_percent <= 100;
+
+        panelEl(panel,'value').textContent = current ? (data.provider === 'brave' && typeof data.remaining_count === 'number' ? data.remaining_count.toLocaleString() + ' searches left' : historyPercent(data.remaining_percent) + '% left') : 'Unavailable';
+        panelEl(panel,'reset').textContent = data.reset_at > now ? 'Resets in ' + historyDuration(data.reset_at-now) : second && !data.reset_at && data.remaining_percent === 100 ? 'Window not started' : 'Reset time unavailable';
         const forecast = model.forecast, depleted = model.fresh && data.remaining_percent === 0;
         const runsOut = !!forecast && forecast.end.at < data.reset_at;
-        historyEl('estimate').textContent = depleted ? 'Allowance depleted' : runsOut ? 'May run out in about ' + historyDuration(forecast.end.at-now) : '';
-        historyEl('estimate').classList.toggle('over-budget',depleted || runsOut);
-        historyEl('average').hidden = !forecast;
-        historyEl('average-rate').textContent = forecast ? 'Lifetime average: ' + historyPercent(forecast.percentPerDay) + '% / day' : '';
-        const plot = historyEl('plot');
+        panelEl(panel,'estimate').textContent = depleted ? 'Allowance depleted' : runsOut ? 'May run out in about ' + historyDuration(forecast.end.at-now) : '';
+        panelEl(panel,'estimate').classList.toggle('over-budget',depleted || runsOut);
+        panelEl(panel,'rate').textContent = stacked && forecast ? 'Lifetime average: ' + historyPercent(forecast.percentPerDay) + '% / day' : '';
+        const plot = panelEl(panel,'plot');
         const hasChart = model.segments.length > 0 && (!model.ledger || current);
-        historyEl('legend').hidden = !hasChart;
         if (!hasChart) {
-          plot.innerHTML = ''; historyView = null; historyClearSelection();
-          if (!historyEl('message').textContent) historyEl('message').textContent = data.provider === 'brave' && !current ? 'Daemon cap is disabled. Search tracking continues, but remaining allowance has no percentage until a cap is enabled.' : 'No recorded history for this window yet. Missing data does not mean no allowance remains.';
-          return;
+          plot.innerHTML = ''; panel.view = null; historyClearSelection(panel);
+          return false;
         }
         // Crop unused margins while retaining the original data-axis geometry.
-        const width = Math.max(290,plot.clientWidth || 800), height = width < 500 ? 310 : 330, viewTop=20, viewHeight=height-24;
+        const width = Math.max(290,plot.clientWidth || 800), height = stacked ? (width < 500 ? 220 : 230) : width < 500 ? 310 : 330, viewTop=20, viewHeight=height-24;
         const left=40,right=width-14,top=61,bottom=height-37,lookback=Math.max(60,now-model.start);
-        const future = historyEl('range').value === 'period' && data.reset_at > now ? data.reset_at-now : lookback*2/3;
-        const end = Math.max(now+Math.max(60,future),forecast?.end.at || 0), x = at => left+(at-model.start)/(end-model.start)*(right-left), y = value => bottom-value/100*(bottom-top);
-        const options = [...model.segments.flat().map(p=>({...p,kind:'sample'})),...model.milestones.filter(p=>p.at<=end)];
-        if (forecast) options.push(forecast.end);
+        const future = range === 'period' && data.reset_at > now ? data.reset_at-now : lookback*2/3;
+        const begin = axis ? axis.start : model.start;
+        const end = axis ? axis.end : Math.max(now+Math.max(60,future),forecast?.end.at || 0), x = at => left+(at-begin)/(end-begin)*(right-left), y = value => bottom-value/100*(bottom-top);
+        // A shared axis stops at its own end; a projection is cut there rather than widening it.
+        let projected = forecast?.end;
+        if (projected && projected.at > end) {
+          const share = (end-forecast.start.at)/(projected.at-forecast.start.at);
+          projected = {...projected,at:end,remaining_percent:forecast.start.remaining_percent+(projected.remaining_percent-forecast.start.remaining_percent)*share};
+        }
+        // Many five-hour windows would bury a long range in dots and reset lines.
+        const milestones = second && range !== '24h' ? [] : model.milestones;
+        const resets = second && model.resets.length > 6 ? [] : model.resets;
+        const options = [...model.segments.flat().map(p=>({...p,kind:'sample'})),...milestones.filter(p=>p.at<=end)];
+        if (projected) options.push(projected);
         options.sort((a,b)=>a.at-b.at);
-        const focused = document.activeElement?.id === 'usage-history-chart';
-        const selectedIndex=focused && historySelection ? options.findIndex(p=>p.kind===historySelection.kind && (p.kind==='forecast' || (p.remaining_percent===historySelection.remaining_percent && (p.kind.startsWith('forecast') || p.at===historySelection.at)))) : -1;
-        historyView = {x,y,width,height:viewHeight,viewTop,options,segments:model.displaySegments,forecast,top,bottom}; historyIndex = selectedIndex>=0?selectedIndex:Math.max(0,options.findLastIndex(p=>p.at<=now));
+        const focused = document.activeElement?.id === 'usage-history-chart'+panel.suffix;
+        const chosen = panel.selection;
+        const selectedIndex=focused && chosen ? options.findIndex(p=>p.kind===chosen.kind && (p.kind==='forecast' || (p.remaining_percent===chosen.remaining_percent && (p.kind.startsWith('forecast') || p.at===chosen.at)))) : -1;
+        panel.view = {x,y,width,height:viewHeight,viewTop,options,segments:model.displaySegments,forecast,top,bottom}; panel.index = selectedIndex>=0?selectedIndex:Math.max(0,options.findLastIndex(p=>p.at<=now));
         const text = (px,py,label,anchor='start',color='var(--muted)') => '<text x="'+px+'" y="'+py+'" text-anchor="'+anchor+'" fill="'+color+'" font-size="10">'+label+'</text>';
-        const line = (at,kind,dash,color) => '<line id="usage-history-'+kind+'" x1="'+x(at)+'" x2="'+x(at)+'" y1="'+(top-4)+'" y2="'+bottom+'" stroke="'+color+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>';
+        const line = (at,kind,dash,color) => '<line id="usage-history-'+kind+panel.suffix+'" x1="'+x(at)+'" x2="'+x(at)+'" y1="'+(top-4)+'" y2="'+bottom+'" stroke="'+color+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>';
         let svg = '';
         for (const value of [100,50,0]) svg += '<line x1="'+left+'" x2="'+right+'" y1="'+y(value)+'" y2="'+y(value)+'" stroke="var(--line)"/>'+text(left-7,y(value)+4,value+'%','end');
-        const markers = [[model.start,historyEl('range').value==='period'?'Period start':historyEl('range').value==='week'?'1 week ago':'24 hours ago'],[now-86400,'24 hours ago'],[now-3600,'1 hour ago']];
+        const markers = [[begin,range==='period'?'Period start':range==='week'?'1 week ago':'24 hours ago'],[now-86400,'24 hours ago'],[now-3600,'1 hour ago']];
         let previous = -Infinity;
-        for (const [at,label] of markers) if (at>=model.start && x(at)-previous>85 && x(now)-x(at)>5) { previous=x(at); svg += line(at,'marker-'+at,'3 5','var(--muted)')+text(x(at),top-17,label,at===model.start?'start':'end'); }
+        for (const [at,label] of markers) if (at>=begin && x(at)-previous>85 && x(now)-x(at)>5) { previous=x(at); svg += line(at,'marker-'+at,'3 5','var(--muted)')+text(x(at),top-17,label,at===begin?'start':'end'); }
         svg += line(now,'now','','#dce4dc')+text(x(now),bottom+23,'Now','middle','#dce4dc');
         for (const segment of model.displaySegments) {
           const path = usageHistoryPath(usageHistoryTrend(segment,model.ledger),x,y);
           svg += '<path class="usage-history-recorded" d="'+path+'" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>';
         }
         for (const [a,b] of model.gapConnectors) svg += '<path class="usage-history-gap" d="M '+x(a.at)+' '+y(a.remaining_percent)+' L '+x(b.at)+' '+y(b.remaining_percent)+'" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>';
-        if (forecast) svg += '<path id="usage-history-forecast" d="M '+x(forecast.start.at)+' '+y(forecast.start.remaining_percent)+' L '+x(forecast.end.at)+' '+y(forecast.end.remaining_percent)+'" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="10 6"/>';
+        if (forecast) svg += '<path class="usage-history-forecast" id="usage-history-forecast'+panel.suffix+'" d="M '+x(forecast.start.at)+' '+y(forecast.start.remaining_percent)+' L '+x(projected.at)+' '+y(projected.remaining_percent)+'" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="10 6"/>';
         for (const [i,p] of options.entries()) if (p.kind.includes('milestone')) svg += '<circle class="usage-history-milestone" data-index="'+i+'" cx="'+x(p.at)+'" cy="'+y(p.remaining_percent)+'" r="4" fill="var(--field)" stroke="var(--accent)" stroke-width="1.7" tabindex="0" role="button" aria-label="'+p.remaining_percent+'% remaining threshold'+(p.kind.startsWith('forecast')?' · Lifetime average projection':'')+'. Press Enter to pin."/>';
         if (data.reset_at > now && data.reset_at <= end) svg += line(data.reset_at,'reset-marker','6 4','#c6ad7d')+text(x(data.reset_at),top-17,'Reset','end','#c6ad7d');
-        else if (data.reset_at > end) historyEl('reset').textContent += ' · beyond chart';
-        for (const at of model.resets) svg += line(at,'past-reset-'+at,'6 4','#c6ad7d')+text(x(at),top-32,'Reset',x(at)-left<40?'start':'end','#c6ad7d');
-        svg += '<g id="usage-history-cursor" visibility="hidden" pointer-events="none"><line id="usage-history-cursor-line" y1="'+top+'" y2="'+bottom+'" stroke="#dce4dc" stroke-dasharray="2 3"/><circle id="usage-history-cursor-point" r="5" fill="var(--accent)" stroke="var(--field)" stroke-width="2"/></g>';
+        else if (data.reset_at > end) panelEl(panel,'reset').textContent += ' · beyond chart';
+        for (const at of resets) svg += line(at,'past-reset-'+at,'6 4','#c6ad7d')+text(x(at),top-32,'Reset',x(at)-left<40?'start':'end','#c6ad7d');
+        svg += '<g id="usage-history-cursor'+panel.suffix+'" visibility="hidden" pointer-events="none"><line id="usage-history-cursor-line'+panel.suffix+'" y1="'+top+'" y2="'+bottom+'" stroke="#dce4dc" stroke-dasharray="2 3"/><circle id="usage-history-cursor-point'+panel.suffix+'" r="5" fill="var(--accent)" stroke="var(--field)" stroke-width="2"/></g>';
         const series = 'Recorded history is solid.' + (model.ledger ? '' : ' Gaps of an hour or more are dotted.') + (forecast ? ' The lifetime-average projection uses long dashes.' : '');
-        plot.innerHTML = '<svg id="usage-history-chart" viewBox="0 '+viewTop+' '+width+' '+viewHeight+'" tabindex="0" role="group" aria-label="Remaining allowance. '+series+'" aria-describedby="usage-history-instructions'+(forecast?' usage-history-average-rate':'')+'">'+svg+'</svg>';
-        bindUsageHistoryChart();
-        if (historyPinned && historySelection) {
-          if(historySelection.kind?.startsWith('forecast')){
-            const selected=options.find(p=>p.kind===historySelection.kind && (p.kind==='forecast' || p.remaining_percent===historySelection.remaining_percent));
-            if(!selected)historyClearSelection();else historyInspect(selected);
-          }else historyInspect(historySelection);
+        plot.innerHTML = '<svg id="usage-history-chart'+panel.suffix+'" viewBox="0 '+viewTop+' '+width+' '+viewHeight+'" tabindex="0" role="group" aria-label="'+(stacked?(second?'5-hour':'Weekly')+' remaining allowance. ':'Remaining allowance. ')+series+'" aria-describedby="usage-history-instructions'+(forecast?' usage-history-'+(stacked?'rate'+panel.suffix:'average-rate'):'')+'">'+svg+'</svg>';
+        bindUsageHistoryChart(panel);
+        if (panel.pinned && panel.selection) {
+          const pinned=panel.selection;
+          if(pinned.kind?.startsWith('forecast')){
+            const selected=options.find(p=>p.kind===pinned.kind && (p.kind==='forecast' || p.remaining_percent===pinned.remaining_percent));
+            if(!selected)historyClearSelection(panel);else historyInspect(panel,selected);
+          }else historyInspect(panel,pinned);
         }
-        else if(focused && selectedIndex>=0)historyInspect(options[historyIndex]);
-        else historyClearSelection();
-        if (focused) historyEl('chart')?.focus({preventScroll:true});
+        else if(focused && selectedIndex>=0)historyInspect(panel,options[panel.index]);
+        else historyClearSelection(panel);
+        if (focused) panelEl(panel,'chart')?.focus({preventScroll:true});
+        return true;
       }
-      function bindUsageHistoryChart() {
-        const svg = historyEl('chart'); if (!svg || !historyView) return;
+      function bindUsageHistoryChart(panel) {
+        const svg = panelEl(panel,'chart'); if (!svg || !panel.view) return;
         const nearest = event => {
-          const r=svg.getBoundingClientRect(), px=(event.clientX-r.left)/r.width*historyView.width, py=historyView.viewTop+(event.clientY-r.top)/r.height*historyView.height;
-          const distance=p=>Math.hypot((historyView.x(p.at)-px)*r.width/historyView.width,(historyView.y(p.remaining_percent)-py)*r.height/historyView.height);
+          const r=svg.getBoundingClientRect(), px=(event.clientX-r.left)/r.width*panel.view.width, py=panel.view.viewTop+(event.clientY-r.top)/r.height*panel.view.height;
+          const distance=p=>Math.hypot((panel.view.x(p.at)-px)*r.width/panel.view.width,(panel.view.y(p.remaining_percent)-py)*r.height/panel.view.height);
           const closest=points=>points.reduce((a,b)=>!a||distance(b)<distance(a)?b:a,null);
           // Exact observations and threshold dots win near their true positions.
-          const close=historyView.options.filter(p=>distance(p)<=12);
+          const close=panel.view.options.filter(p=>distance(p)<=12);
           if(close.length)return closest(close);
           // The smoothed drawing may differ from raw readings. Hit the actual
           // visible curve, then inspect a real reading from that same segment;
           // never fabricate a balance or activate a blank full-height region.
-          for(const [index,path] of [...svg.querySelectorAll('.usage-history-recorded, #usage-history-forecast')].entries()){
+          for(const [index,path] of [...svg.querySelectorAll('.usage-history-recorded, .usage-history-forecast')].entries()){
             // Search by Euclidean distance, not X: a sideways offset beside a
             // steep curve can otherwise clamp to a far-away endpoint. Bound
             // work per pointer event, then refine the best length interval.
             const length=path.getTotalLength(),step=length/64;
-            const pathDistance=at=>{const p=path.getPointAtLength(at);return Math.hypot((p.x-px)*r.width/historyView.width,(p.y-py)*r.height/historyView.height);};
+            const pathDistance=at=>{const p=path.getPointAtLength(at);return Math.hypot((p.x-px)*r.width/panel.view.width,(p.y-py)*r.height/panel.view.height);};
             let best=0,bestDistance=pathDistance(0);
             for(let i=1;i<=64;i++){const at=i*step,d=pathDistance(at);if(d<bestDistance){best=at;bestDistance=d;}}
             let lo=Math.max(0,best-step),hi=Math.min(length,best+step);
             for(let i=0;i<16;i++){const a=lo+(hi-lo)/3,b=hi-(hi-lo)/3,da=pathDistance(a),db=pathDistance(b);bestDistance=Math.min(bestDistance,da,db);if(da<db)hi=b;else lo=a;}
             if(bestDistance>12)continue;
-            const segment=historyView.segments[index];
-            return closest(historyView.options.filter(p=>path.id==='usage-history-forecast'?p.kind.startsWith('forecast'):!p.kind.startsWith('forecast') && p.at>=segment[0].at && p.at<=segment.at(-1).at));
+            const segment=panel.view.segments[index];
+            return closest(panel.view.options.filter(p=>path.id==='usage-history-forecast'+panel.suffix?p.kind.startsWith('forecast'):!p.kind.startsWith('forecast') && p.at>=segment[0].at && p.at<=segment.at(-1).at));
           }
           return null;
         };
-        svg.onpointermove = event => { if (!historyPinned || historyDragging) {const point=nearest(event);if(point)historyInspect(point);else if(!historyDragging)historyClearSelection();} };
-        svg.onpointerleave = () => { if (!historyPinned && !historyDragging) historyClearSelection(); };
-        svg.onpointerdown = event => { if (event.button !== 0) return; const point=nearest(event);if(!point){historyClearSelection();return;} historyDragging=true; historyPinned=false; svg.setPointerCapture?.(event.pointerId); historyInspect(point); };
-        svg.onpointerup = event => { if (!historyDragging) return; historyDragging=false;const point=nearest(event);if(point){historyPinned=true;historyInspect(point,true);}else historyClearSelection(); if (svg.hasPointerCapture?.(event.pointerId)) svg.releasePointerCapture(event.pointerId); };
+        svg.onpointermove = event => { if (!panel.pinned || panel.dragging) {const point=nearest(event);if(point)historyInspect(panel,point);else if(!panel.dragging)historyClearSelection(panel);} };
+        svg.onpointerleave = () => { if (!panel.pinned && !panel.dragging) historyClearSelection(panel); };
+        svg.onpointerdown = event => { if (event.button !== 0) return; historyPanels.filter(other=>other!==panel).forEach(historyClearSelection); const point=nearest(event);if(!point){historyClearSelection(panel);return;} panel.dragging=true; panel.pinned=false; svg.setPointerCapture?.(event.pointerId); historyInspect(panel,point); };
+        svg.onpointerup = event => { if (!panel.dragging) return; panel.dragging=false;const point=nearest(event);if(point){panel.pinned=true;historyInspect(panel,point,true);}else historyClearSelection(panel); if (svg.hasPointerCapture?.(event.pointerId)) svg.releasePointerCapture(event.pointerId); };
         svg.onpointercancel = historyClearSelection;
         svg.onkeydown = event => {
           if (event.target !== svg) return;
           if (['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
-            event.preventDefault(); historyPinned=false;
-            historyIndex=event.key==='Home'?0:event.key==='End'?historyView.options.length-1:Math.max(0,Math.min(historyView.options.length-1,historyIndex+(event.key==='ArrowRight'?1:-1)));
-            historyInspect(historyView.options[historyIndex],true);
-          } else if (['Enter',' '].includes(event.key)) { event.preventDefault(); historyPinned=!historyPinned; historyInspect(historyView.options[historyIndex],true); }
-          else if (event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(historySelection)historyClearSelection();else usageHistoryClose(); }
+            event.preventDefault(); panel.pinned=false;
+            panel.index=event.key==='Home'?0:event.key==='End'?panel.view.options.length-1:Math.max(0,Math.min(panel.view.options.length-1,panel.index+(event.key==='ArrowRight'?1:-1)));
+            historyInspect(panel,panel.view.options[panel.index],true);
+          } else if (['Enter',' '].includes(event.key)) { event.preventDefault(); panel.pinned=!panel.pinned; historyInspect(panel,panel.view.options[panel.index],true); }
+          else if (event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(panel.selection)historyClearSelection(panel);else usageHistoryClose(); }
         };
         for (const dot of svg.querySelectorAll('.usage-history-milestone')) {
-          const point=historyView.options[Number(dot.dataset.index)];
-          dot.onfocus=()=>{if(!historyPinned)historyInspect(point,true);};
-          dot.onclick=event=>{event.stopPropagation();historyPinned=true;historyInspect(point,true);};
-          dot.onkeydown=event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();historyPinned=true;historyInspect(point,true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(historySelection)historyClearSelection();else usageHistoryClose();}};
+          const point=panel.view.options[Number(dot.dataset.index)];
+          dot.onfocus=()=>{if(!panel.pinned)historyInspect(panel,point,true);};
+          dot.onclick=event=>{event.stopPropagation();panel.pinned=true;historyInspect(panel,point,true);};
+          dot.onkeydown=event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();panel.pinned=true;historyInspect(panel,point,true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(panel.selection)historyClearSelection(panel);else usageHistoryClose();}};
         }
       }
       function abortUsageHistory() { ++historyEpoch; historyController?.abort(); historyController=null; }
       function usageHistoryClose(restore = true) {
-        abortUsageHistory(); historyClearSelection(); historyData=null; historyView=null; historyProvider='';
+        abortUsageHistory(); historyClearSelection(); historyData=null; historyPanels.forEach(p=>p.view=null); historyProvider='';
         if (historyDialog.open) historyDialog.close();
         const origin=historyOrigin; historyOrigin=null;
         if (restore && origin) origin.focus({preventScroll:true});
@@ -1642,18 +1694,20 @@ const homePage = `<!doctype html>
           const result=await response.json();
           if (epoch!==historyEpoch || !historyDialog.open || (provider==='chatgpt' && profile!==activeProfileID)) return;
           if (!response.ok || result.provider!==provider || typeof result.scope!=='string' || !Array.isArray(result.points)) throw new Error('Invalid history');
-          historyData=result; historyWindow=provider!=='brave' && typeof result.window_id==='string'?result.window_id:'';
+          historyData=result; historyWindow=provider!=='brave' && !result.five_hour && typeof result.window_id==='string'?result.window_id:'';
           renderUsageHistory();
         } catch (_) {
           if (epoch!==historyEpoch || !historyDialog.open) return;
-          if (historyData) { historyData={...historyData,stale:true}; renderUsageHistory(); }
+          if (historyData) { historyData={...historyData,stale:true,five_hour:historyData.five_hour&&{...historyData.five_hour,stale:true}}; renderUsageHistory(); }
           historyEl('message').textContent='Usage history could not be loaded. '+(historyData?'Showing last-known observations. ':'')+'Try another range or reopen to retry.';
         } finally { clearTimeout(timer); if(epoch===historyEpoch)historyController=null; }
       }
       async function usageHistoryOpen(provider,origin) {
         usageHistoryClose(false); historyProvider=provider; historyProfile=activeProfileID; historyOrigin=origin; historyWindow='';
         historyEl('range').value='24h'; historyEl('title').textContent={chatgpt:'ChatGPT usage',claude:'Claude usage',brave:'Brave Search usage'}[provider];
-        historyEl('window-label').hidden=true; historyEl('value').textContent='Unavailable'; historyEl('reset').textContent=''; historyEl('plot').innerHTML='';
+        historyEl('window-label').hidden=true; historyEl('value').textContent='Unavailable'; historyEl('reset').textContent=''; historyEl('plot').innerHTML=''; historyEl('plot-five').innerHTML='';
+        for (const id of ['stat-five','panel-five','name','panel-title']) historyEl(id).hidden=true;
+        historyEl('summary').classList.remove('stacked');
         historyEl('message').textContent='Loading recorded history…';
         historyEl('estimate').textContent=''; historyEl('legend').hidden=true;
         historyDialog.showModal(); historyEl('close').focus({preventScroll:true});
@@ -1661,19 +1715,21 @@ const homePage = `<!doctype html>
       }
       for (const provider of ['chatgpt','claude','brave']) historyEl('open-'+provider)?.addEventListener('click',()=>{void usageHistoryOpen(provider,historyEl('open-'+provider));});
       historyEl('close')?.addEventListener('click',()=>usageHistoryClose());
-      historyEl('unpin')?.addEventListener('click',historyClearSelection);
+      for (const panel of historyPanels) panelEl(panel,'unpin')?.addEventListener('click',()=>historyClearSelection(panel));
       document.addEventListener('pointerdown',event=>{
         if(!historyDialog.open)return;
-        if(!historyEl('chart-wrap').contains(event.target))historyClearSelection();
+        for(const panel of historyPanels)if(!panelEl(panel,'chart-wrap').contains(event.target))historyClearSelection(panel);
       });
       function usageHistoryChange() {
-        historyClearSelection(); historyData=null; historyView=null;
-        historyEl('plot').innerHTML=''; historyEl('estimate').textContent=''; historyEl('legend').hidden=true;
+        historyClearSelection(); historyData=null; historyPanels.forEach(p=>p.view=null);
+        historyEl('plot').innerHTML=''; historyEl('plot-five').innerHTML='';
+        for (const id of ['stat-five','panel-five','name','panel-title']) historyEl(id).hidden=true;
+        historyEl('summary').classList.remove('stacked'); historyEl('estimate').textContent=''; historyEl('legend').hidden=true;
         return usageHistoryRead();
       }
       historyEl('range')?.addEventListener('change',usageHistoryChange);
       historyEl('window')?.addEventListener('change',()=>{historyWindow=historyEl('window').value;return usageHistoryChange();});
-      historyDialog?.addEventListener('cancel',event=>{event.preventDefault();if(historySelection)historyClearSelection();else usageHistoryClose();});
+      historyDialog?.addEventListener('cancel',event=>{event.preventDefault();if(historyPanels.some(p=>p.selection))historyClearSelection();else usageHistoryClose();});
       historyDialog?.addEventListener('close',()=>{if(!historyDialog.open && historyProvider)usageHistoryClose();});
       historyDialog?.addEventListener('click',event=>{if(event.target===historyDialog){const r=historyDialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)usageHistoryClose();}});
       if (typeof ResizeObserver !== 'undefined' && historyEl('chart-wrap')) new ResizeObserver(()=>{if(historyDialog.open)renderUsageHistory();}).observe(historyEl('chart-wrap'));

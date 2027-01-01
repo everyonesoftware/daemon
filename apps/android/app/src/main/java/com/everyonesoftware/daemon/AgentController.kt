@@ -440,8 +440,10 @@ class AgentController(private val store: SessionStore, private val scope: Corout
   pendingRefresh?.cancelAndJoin()
   if(navigation!=navigationGeneration) return@action
   val data=readHistory(requireNotNull(api),provider,range,window,profile)
-  if(navigation==navigationGeneration && state.value.screen=="history") update { it.copy(history=data,historyWindow=data.text("window_id")) }
+  if(navigation==navigationGeneration && state.value.screen=="history") update { it.copy(history=data,historyWindow=selectedWindow(data)) }
  }
+ // Claude sends both of its windows together, which leaves nothing to select or request.
+ private fun selectedWindow(data: JsonObject) = if(data["five_hour"] is JsonObject) "" else data.text("window_id")
  private suspend fun readHistory(client: AgentApi, provider: String, range: String, window: String, profile: String): JsonObject {
   val query="range=$range"+(if(provider=="chatgpt") "&profile_id=${enc(profile)}" else "")+
    (if(provider!="brave") "&window_id=${enc(window)}" else "")
@@ -461,14 +463,19 @@ class AgentController(private val store: SessionStore, private val scope: Corout
   val job=scope.launch(start=CoroutineStart.LAZY) {
    val data=try { readHistory(client,snapshot.historyProvider,snapshot.historyRange,snapshot.historyWindow,profile) }
    catch(c: CancellationException) { throw c }
-   catch(_: Exception) { snapshot.history?.let { JsonObject(it + mapOf("stale" to JsonPrimitive(true), "warning" to JsonPrimitive("Could not refresh allowance history"))) } }
+   catch(_: Exception) { snapshot.history?.let { staleHistory(it) } }
    if(navigation==navigationGeneration && account==epoch && state.value.screen=="history" && data!=null) {
-    update { it.copy(history=data,historyWindow=data.text("window_id")) }
+    update { it.copy(history=data,historyWindow=selectedWindow(data)) }
    }
   }
   historyRefreshJob=job
   try { job.join() } finally { job.cancel() }
  }
+}
+private fun staleHistory(history: JsonObject): JsonObject {
+ val changes=mutableMapOf<String,JsonElement>("stale" to JsonPrimitive(true), "warning" to JsonPrimitive("Could not refresh allowance history"))
+ (history["five_hour"] as? JsonObject)?.let { changes["five_hour"]=JsonObject(it + ("stale" to JsonPrimitive(true))) }
+ return JsonObject(history + changes)
 }
 fun validatedVerificationUrl(value: String): String {
  val uri=java.net.URI(value)

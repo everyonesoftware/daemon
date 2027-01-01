@@ -16,16 +16,21 @@ internal sealed class UsageHistoryPlot : UserControl
 {
     internal static readonly SolidColorBrush Panel = Brush(36, 41, 38), Ink = Brush(225, 230, 226),
         Subtle = Brush(163, 174, 166), Rule = Brush(57, 65, 57), Accent = Brush(180, 214, 163), Amber = Brush(216, 189, 137);
+    // The five-hour plot under Claude's weekly one; the same blue in every theme.
+    internal static readonly SolidColorBrush SecondSeries = Brush(106, 169, 224);
     private const double Left = 40, Top = 42, HitRadius = 12;
     private readonly UsageHistoryChart model;
     private readonly string range;
+    private readonly SolidColorBrush stroke;
+    private readonly long[] resets;
+    private readonly UsageChartPoint[] milestones;
     private readonly double end;
     private readonly (UsageChartPoint[] Raw, UsageChartPoint[] Trend)[] series;
     private readonly Canvas canvas = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly TextBlock tipText = Label("", 12, Ink);
     private readonly Border tip;
     private readonly Line cursor = new() { Stroke = Subtle, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 3 }, IsHitTestVisible = false };
-    private readonly Ellipse dot = new() { Width = 10, Height = 10, Fill = Accent, Stroke = Panel, StrokeThickness = 2, IsHitTestVisible = false };
+    private readonly Ellipse dot = new() { Width = 10, Height = 10, Stroke = Panel, StrokeThickness = 2, IsHitTestVisible = false };
     private readonly List<(Point From, Point To, int Series)> hitLines = [];
     private readonly Reading[] options;
     private int index;
@@ -39,14 +44,22 @@ internal sealed class UsageHistoryPlot : UserControl
     internal static double EndAt(UsageHistoryChart chart, string range) => chart.Now + Math.Max(60,
         range == "period" && chart.ResetAt > chart.Now ? chart.ResetAt - chart.Now : Math.Max(60, chart.Now - chart.Start) * 2 / 3);
 
-    internal UsageHistoryPlot(UsageHistoryChart model, string range)
+    // sharedEnd and second are for stacked windows: one time axis, and a quieter five-hour plot.
+    internal UsageHistoryPlot(UsageHistoryChart model, string range, double? sharedEnd = null,
+        bool second = false)
     {
         this.model = model;
         this.range = range;
-        end = EndAt(model, range);
+        end = sharedEnd ?? EndAt(model, range);
+        stroke = second ? SecondSeries : Accent;
+        dot.Fill = stroke;
+        // Many five-hour windows would bury a long range in dots and reset lines.
+        var milestones = second && range != "24h" ? [] : model.Milestones;
+        resets = second && model.Resets.Length > 6 ? [] : model.Resets;
+        this.milestones = milestones;
         series = model.DisplaySegments.Select(g => (g, UsageHistoryChart.Trend(g, model.Ledger))).ToArray();
         IEnumerable<Reading> readings = model.Segments.SelectMany(group => group).Select(point => new Reading(point, Kind.Recorded))
-            .Concat(model.Milestones.Select(point => new Reading(point, Kind.Threshold)));
+            .Concat(milestones.Select(point => new Reading(point, Kind.Threshold)));
         if (model.Forecast is { } forecast && forecast.End.At > model.Now && model.Remaining is double remaining)
         {
             var endpoint = forecast.End.At <= end ? forecast.End : new UsageChartPoint(end, Math.Max(0, remaining - forecast.Rate * (end - model.Now)));
@@ -60,7 +73,8 @@ internal sealed class UsageHistoryPlot : UserControl
             CornerRadius = new CornerRadius(6), Padding = new Thickness(8), IsHitTestVisible = false
         };
         AutomationProperties.SetLiveSetting(tipText, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(this, "Remaining allowance over time");
+        AutomationProperties.SetName(this, sharedEnd is null ? "Remaining allowance over time" :
+            (second ? "5-hour" : "Weekly") + " remaining allowance over time");
         AutomationProperties.SetHelpText(this, "Solid line: recorded history. Dotted line: missing readings. Dashed line: lifetime-average projection. Use Left and Right or Home and End to inspect readings, Enter to pin, Escape to clear.");
         AutomationProperties.SetAccessibilityView(cursor, AccessibilityView.Raw);
         AutomationProperties.SetAccessibilityView(dot, AccessibilityView.Raw);
@@ -68,7 +82,7 @@ internal sealed class UsageHistoryPlot : UserControl
         UseSystemFocusVisuals = true;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         Content = canvas;
-        Height = 300;
+        Height = sharedEnd is null ? 300 : 180;
         SizeChanged += (_, _) => Draw();
         PointerMoved += (_, e) =>
         {
@@ -151,7 +165,7 @@ internal sealed class UsageHistoryPlot : UserControl
             Mark(label, x, 13, at == model.Start ? 0 : 1);
         }
         double previousReset = double.NegativeInfinity;
-        foreach (long at in model.Resets)
+        foreach (long at in resets)
         {
             double x = X(at);
             Guide(x, Amber, [6, 4]);
@@ -169,19 +183,19 @@ internal sealed class UsageHistoryPlot : UserControl
             Mark("Reset", reset, 13, 1, Amber);
         }
         foreach (var (from, to) in model.GapConnectors)
-            DrawLine(Pixel(from), Pixel(to), Accent, 2, [1, 5]);
+            DrawLine(Pixel(from), Pixel(to), stroke, 2, [1, 5]);
         for (int i = 0; i < series.Length; ++i) DrawTrend(series[i].Trend, i);
         var projection = options.LastOrDefault(o => o.Kind == Kind.Forecast);
         if (projection is not null && model.Remaining is double remaining && projection.Point.At > model.Now)
         {
             var a = new Point(now, Y(remaining));
             var b = Pixel(projection.Point);
-            DrawLine(a, b, Accent, 2, [8, 6]);
+            DrawLine(a, b, stroke, 2, [8, 6]);
             hitLines.Add((a, b, -1));
         }
-        foreach (var point in model.Milestones)
+        foreach (var point in milestones)
         {
-            var marker = new Ellipse { Width = 8, Height = 8, Fill = Panel, Stroke = Accent, StrokeThickness = 1.7, IsHitTestVisible = false };
+            var marker = new Ellipse { Width = 8, Height = 8, Fill = Panel, Stroke = stroke, StrokeThickness = 1.7, IsHitTestVisible = false };
             var p = Pixel(point);
             Place(marker, p.X - 4, p.Y - 4);
         }
@@ -223,7 +237,7 @@ internal sealed class UsageHistoryPlot : UserControl
         }
         var geometry = new PathGeometry();
         geometry.Figures.Add(figure);
-        canvas.Children.Add(new Path { Data = geometry, Stroke = Accent, StrokeThickness = 2.5, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false });
+        canvas.Children.Add(new Path { Data = geometry, Stroke = stroke, StrokeThickness = 2.5, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false });
     }
 
     private Reading? Pick(Point p)
@@ -260,7 +274,7 @@ internal sealed class UsageHistoryPlot : UserControl
     private void DrawReadingMarker(UsageChartPoint point)
     {
         var p = Pixel(point);
-        Place(new Ellipse { Width = 6, Height = 6, Fill = Accent, IsHitTestVisible = false }, p.X - 3, p.Y - 3);
+        Place(new Ellipse { Width = 6, Height = 6, Fill = stroke, IsHitTestVisible = false }, p.X - 3, p.Y - 3);
     }
 
     private void Inspect(Reading? reading, bool announce = false)

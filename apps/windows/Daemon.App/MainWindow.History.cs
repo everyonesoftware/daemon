@@ -114,8 +114,10 @@ public sealed partial class MainWindow
                     filling = true;
                     try
                     {
-                        selectedWindow = result.Text("window_id");
-                        var options = result.Items("windows").Select(item => (Id: item.Text("id"), Label: item.Text("label"))).ToArray();
+                        // Both windows together leave nothing to select.
+                        bool stacked = result["five_hour"] is not null;
+                        selectedWindow = stacked ? "" : result.Text("window_id");
+                        var options = (stacked ? [] : result.Items("windows")).Select(item => (Id: item.Text("id"), Label: item.Text("label"))).ToArray();
                         if (!windows.Items.Cast<ComboBoxItem>().Select(item => ((string)item.Tag, (string)item.Content)).SequenceEqual(options))
                         {
                             windows.Items.Clear();
@@ -138,6 +140,7 @@ public sealed partial class MainWindow
                     if (refresh && lastResult?.DeepClone() is JsonObject cached)
                     {
                         cached["stale"] = true;
+                        if (cached["five_hour"] is JsonObject fiveHour) fiveHour["stale"] = true;
                         cached["warning"] = "Usage history could not be refreshed. Showing last-known observations.";
                         RenderHistory(display, UsageHistoryChart.Create(cached, rangeId, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), cached, rangeId);
                     }
@@ -206,27 +209,33 @@ public sealed partial class MainWindow
 
     private static void RenderHistory(StackPanel display, UsageHistoryChart model, JsonNode result, string range)
     {
-        var oldPlot = display.Children.OfType<UsageHistoryPlot>().FirstOrDefault();
-        var plotFocus = oldPlot?.FocusState ?? FocusState.Unfocused;
+        var oldPlots = display.Children.OfType<UsageHistoryPlot>().ToArray();
+        int focused = Array.FindIndex(oldPlots, plot => plot.FocusState != FocusState.Unfocused);
+        var focusState = focused < 0 ? FocusState.Unfocused : oldPlots[focused].FocusState;
         display.Children.Clear();
-        string current = model.Ledger && model.RemainingCount is long count ? $"{count:N0} searches left" :
-            model.Remaining is double remaining ? $"{remaining:0.#}% left" : "Unavailable";
-        var value = UsageHistoryPlot.Label(current, 26, UsageHistoryPlot.Ink);
-        value.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        string reset = model.ResetAt > model.Now ? "Resets in " + HistoryDuration(model.ResetAt - model.Now) : "Reset time unavailable";
-        if (model.Segments.Length > 0 && model.ResetAt > UsageHistoryPlot.EndAt(model, range)) reset += " · beyond chart";
-        var resetText = UsageHistoryPlot.Label(reset, 12, UsageHistoryPlot.Amber);
-        resetText.MaxWidth = 145;
-        resetText.VerticalAlignment = VerticalAlignment.Center;
-        display.Children.Add(HistoryRow(value, resetText));
 
-        var forecast = model.Forecast;
-        if (forecast is not null && forecast.End.At < model.ResetAt)
+        // Claude sends its five-hour window beside the weekly one, over the same range.
+        var fiveHour = result["five_hour"];
+        var session = fiveHour is null ? null : UsageHistoryChart.Create(fiveHour, range, model.Now);
+        double? sharedEnd = session is null ? null : UsageHistoryPlot.EndAt(model, range);
+
+        if (session is null) AddHistorySummary(display, model, range, sharedEnd, null);
+        else
         {
-            string runout = model.Remaining == 0 ? "Allowance depleted" :
-                "May run out in about " + HistoryDuration(forecast.End.At - model.Now);
-            display.Children.Add(UsageHistoryPlot.Label(runout, 15, UsageHistoryPlot.Amber));
+            var weekly = new StackPanel { Spacing = 4 };
+            var hourly = new StackPanel { Spacing = 4 };
+            AddHistorySummary(weekly, model, range, sharedEnd, "Weekly");
+            AddHistorySummary(hourly, session, range, sharedEnd, "5-hour");
+            var summary = new Grid { ColumnSpacing = 24 };
+            foreach (var (panel, column) in new[] { (weekly, 0), (hourly, 1) })
+            {
+                summary.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(panel, column);
+                summary.Children.Add(panel);
+            }
+            display.Children.Add(summary);
         }
+
         string warning = result.Text("warning");
         if (warning == "" && model.Outdated)
             warning = model.ReadingAge is long age ? $"Allowance last checked {HistoryDuration(age)} ago; current allowance may have changed." : "Last-known observations; current allowance may have changed.";
@@ -235,25 +244,82 @@ public sealed partial class MainWindow
             warning = $"Allowance last checked {HistoryDuration(model.ReadingAge!.Value)} ago; updates are delayed.";
         if (warning != "") display.Children.Add(UsageHistoryPlot.Label(warning, 12, UsageHistoryPlot.Amber));
 
-        bool hasPlot = model.Segments.Length > 0 && (!model.Ledger || model.Remaining.HasValue);
-        if (hasPlot)
+        bool hasPlot = false;
+        var panels = session is null ? new[] { model } : new[] { model, session };
+        for (int i = 0; i < panels.Length; ++i)
         {
-            var plot = new UsageHistoryPlot(model, range);
-            if (oldPlot is not null) plot.RestoreInspection(oldPlot);
-            display.Children.Add(plot);
-            if (plotFocus != FocusState.Unfocused) plot.Focus(plotFocus);
-
-            string legend = model.GapConnectors.Length > 0 ? "━ Recorded    ··· Gap" : "━ Recorded";
-            if (forecast is not null && forecast.End.At > model.Now)
+            var panel = panels[i];
+            var forecast = panel.Forecast;
+            string rate = forecast is not null && forecast.End.At > panel.Now
+                ? $"Lifetime average · {forecast.PercentPerDay.ToString(forecast.PercentPerDay is > 0 and < 0.01 ? "G3" : "0.##")}% / day"
+                : "";
+            if (session is not null)
             {
-                string rate = forecast.PercentPerDay.ToString(forecast.PercentPerDay is > 0 and < 0.01 ? "G3" : "0.##");
-                legend += $"    ╌ Lifetime average · {rate}% / day";
+                string title = i == 0 ? "Weekly" : "5-hour";
+                var heading = UsageHistoryPlot.Label(rate == "" ? title : $"{title}    {rate}", 12, UsageHistoryPlot.Ink);
+                heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                display.Children.Add(heading);
             }
-            display.Children.Add(UsageHistoryPlot.Label(legend, 12));
+            if (panel.Segments.Length > 0 && (!panel.Ledger || panel.Remaining.HasValue))
+            {
+                hasPlot = true;
+                var plot = new UsageHistoryPlot(panel, range, sharedEnd, second: i == 1);
+                if (i < oldPlots.Length) plot.RestoreInspection(oldPlots[i]);
+                display.Children.Add(plot);
+                if (i == focused) plot.Focus(focusState);
+            }
+            else display.Children.Add(UsageHistoryPlot.Label(panel.Ledger && !panel.Remaining.HasValue
+                ? "No remaining allowance percentage is available for this search cap."
+                : "No recorded history for this window yet. Missing data does not mean no allowance remains.", 13));
         }
-        else display.Children.Add(UsageHistoryPlot.Label(model.Ledger && !model.Remaining.HasValue
-            ? "No remaining allowance percentage is available for this search cap."
-            : "No recorded history for this window yet. Missing data does not mean no allowance remains.", 13));
+        if (!hasPlot) return;
+
+        string legend = panels.Any(p => p.GapConnectors.Length > 0) ? "━ Recorded    ··· Gap" : "━ Recorded";
+        if (session is not null) legend += "    ╌ Projection";
+        else if (model.Forecast is { } only && only.End.At > model.Now)
+        {
+            string rate = only.PercentPerDay.ToString(only.PercentPerDay is > 0 and < 0.01 ? "G3" : "0.##");
+            legend += $"    ╌ Lifetime average · {rate}% / day";
+        }
+        display.Children.Add(UsageHistoryPlot.Label(legend, 12));
+    }
+
+    // The current balance, reset time and run-out warning of one window.
+    private static void AddHistorySummary(StackPanel display, UsageHistoryChart model, string range,
+        double? sharedEnd, string? name)
+    {
+        string current = model.Ledger && model.RemainingCount is long count ? $"{count:N0} searches left" :
+            model.Remaining is double remaining ? $"{remaining:0.#}% left" : "Unavailable";
+        var value = UsageHistoryPlot.Label(current, 26, UsageHistoryPlot.Ink);
+        value.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        string reset = model.ResetAt > model.Now ? "Resets in " + HistoryDuration(model.ResetAt - model.Now) :
+            name == "5-hour" && model.ResetAt == 0 && model.Remaining == 100 ? "Window not started" :
+            "Reset time unavailable";
+        if (model.Segments.Length > 0 && model.ResetAt > (sharedEnd ?? UsageHistoryPlot.EndAt(model, range)))
+            reset += " · beyond chart";
+        var resetText = UsageHistoryPlot.Label(reset, 12, UsageHistoryPlot.Amber);
+        if (name is null)
+        {
+            resetText.MaxWidth = 145;
+            resetText.VerticalAlignment = VerticalAlignment.Center;
+            display.Children.Add(HistoryRow(value, resetText));
+        }
+        else
+        {
+            var series = name == "5-hour" ? UsageHistoryPlot.SecondSeries : UsageHistoryPlot.Accent;
+            var label = UsageHistoryPlot.Label("■ " + name, 12, series);
+            display.Children.Add(label);
+            display.Children.Add(value);
+            display.Children.Add(resetText);
+        }
+
+        var forecast = model.Forecast;
+        if (forecast is not null && forecast.End.At < model.ResetAt)
+        {
+            string runout = model.Remaining == 0 ? "Allowance depleted" :
+                "May run out in about " + HistoryDuration(forecast.End.At - model.Now);
+            display.Children.Add(UsageHistoryPlot.Label(runout, 15, UsageHistoryPlot.Amber));
+        }
     }
 
     private static Grid HistoryRow(params FrameworkElement[] elements)

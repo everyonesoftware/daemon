@@ -57,6 +57,21 @@ class AgentControllerTest {
   """.trimIndent()
   private fun AgentController.offer(): ResetOffer? = state.value.let { resetOffer(it,it.resetCredits(java.time.Instant.now().epochSecond)) }
  }
+ @Test fun claudeHistoryKeepsBothWindowsAndSelectsNeither() = runBlocking {
+  Fixture(this).use { f ->
+   f.login(); f.settings()
+   val both="""{"provider":"claude","window_id":"seven_day","stale":false,"points":[],"five_hour":{"stale":false,"points":[]}}"""
+   val request="/api/claude/history?range=24h&window_id="
+   f.handler={ r -> if(r.path==request) response(both) else null }
+   f.controller.history("claude")!!.join()
+   assertEquals("",f.controller.state.value.historyWindow)
+   f.controller.refreshAllowanceHistory()
+   assertEquals("",f.controller.state.value.historyWindow)
+   f.handler={ r -> if(r.path==request) response("{}",503) else null }
+   f.controller.refreshAllowanceHistory()
+   assertTrue(f.controller.state.value.history!!.obj("five_hour").flag("stale"))
+  }
+ }
  @Test fun historyRefreshPreservesReadingsOnFailureAndFencesLateResultsAfterBack() = runBlocking {
   Fixture(this).use { f ->
    f.login(); f.settings()

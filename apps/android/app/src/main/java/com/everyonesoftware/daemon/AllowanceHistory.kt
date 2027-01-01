@@ -21,7 +21,8 @@ private fun JsonObject.numeric(key: String) = (get(key) as? JsonPrimitive)?.take
 private fun JsonObject.seconds(key: String) = numeric(key)?.longOrNull?.takeIf { it > 0 && it <= 253_402_300_799L }
 private fun JsonObject.percent() = numeric("remaining_percent")?.doubleOrNull?.takeIf { it in 0.0..100.0 }
 
-internal fun allowanceHistory(data: JsonObject, range: String, now: Long): AllowanceHistory {
+// sharedEnd puts a stacked window on the same time axis as the one above it.
+internal fun allowanceHistory(data: JsonObject, range: String, now: Long, sharedEnd: Double? = null): AllowanceHistory {
  val start = when (range) {
   "period" -> (data.seconds("period_start") ?: data.seconds("tracking_started_at") ?: now).coerceIn(now - 90 * DaySeconds, now)
   "week" -> now - 7 * DaySeconds
@@ -48,7 +49,7 @@ internal fun allowanceHistory(data: JsonObject, range: String, now: Long): Allow
  } else null
  val future = if (range == "period" && resetAt > now) resetAt - now else ((now - start) * 2) / 3
  // Keep each range's scale fixed; clip only drawing, never the runout estimate.
- val end = (now + maxOf(60, future)).toDouble()
+ val end = sharedEnd ?: (now + maxOf(60, future)).toDouble()
 
  // Keep only actual server readings. The server can send lookback before the visible range.
  val all = (data["points"] as? JsonArray).orEmpty().mapNotNull { value ->
