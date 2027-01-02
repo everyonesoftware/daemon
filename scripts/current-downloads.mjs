@@ -25,26 +25,17 @@ export function refresh({remote,inventory=discover(remote),publish=false,current
     const runs=remote.api('actions/runs?branch=main&status=in_progress&per_page=100',{paginate:true}).flatMap(p=>p.workflow_runs);
     if(runs.some(r=>r.status==='in_progress'&&String(r.id)!==String(currentRunId))) throw new Error('Concurrent publisher active; retry refresh.');
   }
-  const table=renderDownloads(inventory),branch=remote.api('').default_branch;
-  if(typeof branch!=='string'||!branch)throw new Error('Missing default branch.');
-  const readmePath='contents/README.md?ref='+encodeURIComponent(branch),original=remote.api(readmePath);
-  if(original.encoding!=='base64'||!original.sha||typeof original.content!=='string')throw new Error('Invalid README blob.');
-  const oldReadme=Buffer.from(original.content,'base64').toString(),readme=replaceDownloads(oldReadme,table);
+  const table=renderDownloads(inventory);
   const eligible=new Map(['android','windows','container'].flatMap(p=>inventory[p]?[ [inventory[p].releaseId,inventory[p].tag] ]:[]));
   const target=remote.list().filter(r=>!r.draft&&!r.prerelease&&eligible.get(r.id)===r.tag_name).sort((a,b)=>Number(b.tag_name.split('.').at(-1))-Number(a.tag_name.split('.').at(-1)))[0];
   const releaseNotes=target?replaceDownloads(target.body??'',table):null;
-  if(publish) {
-    if(target) {
+  if(publish&&target) {
       const fresh=remote.api('releases/'+target.id);
       if(fresh.body!==target.body||fresh.tag_name!==target.tag_name||fresh.draft||fresh.prerelease)throw new Error('Release changed; retry.');
       if(releaseNotes!==(target.body??''))remote.api('releases/'+target.id,{method:'PATCH',data:{body:releaseNotes}});
       const actual=remote.api('releases/'+target.id);if(actual.body!==releaseNotes||actual.tag_name!==target.tag_name)throw new Error('Release table readback mismatch.');
-    }
-    // Contents API provides a real blob-SHA precondition, unlike release PATCH.
-    if(readme!==oldReadme)remote.api('contents/README.md',{method:'PUT',data:{message:'docs: refresh current platform downloads',branch,sha:original.sha,content:Buffer.from(readme).toString('base64')}});
-    const actual=remote.api(readmePath);if(actual.encoding!=='base64'||Buffer.from(actual.content,'base64').toString()!==readme)throw new Error('README table readback mismatch.');
   }
-  return {inventory,table,readme,releaseNotes,tag:target?.tag_name??null,published:publish};
+  return {inventory,table,releaseNotes,tag:target?.tag_name??null,published:publish};
 }
 export function main(argv=process.argv.slice(2),{makeClient=client}={}) {
   if(argv[0]==='historical') {
@@ -59,7 +50,7 @@ export function main(argv=process.argv.slice(2),{makeClient=client}={}) {
   const repo=o.repository??repository;
   if(o.publish&&repo.toLowerCase()!==repository) throw new Error('Daemon publication requires '+repository+'.');
   const result=refresh({remote:makeClient(repo),publish:Boolean(o.publish)});
-  if(o['output-directory']) {mkdirSync(o['output-directory'],{recursive:true});for(const [name,text] of [['inventory.json',JSON.stringify(result.inventory,null,2)+'\n'],['README.md',result.readme],['release.md',result.releaseNotes??result.table]])writeFileSync(join(o['output-directory'],name),text);}
+  if(o['output-directory']) {mkdirSync(o['output-directory'],{recursive:true});for(const [name,text] of [['inventory.json',JSON.stringify(result.inventory,null,2)+'\n'],['release.md',result.releaseNotes??result.table]])writeFileSync(join(o['output-directory'],name),text);}
   console.log(JSON.stringify({tag:result.tag,published:result.published},null,2));return result;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){try{main();}catch(e){console.error(e.message);process.exitCode=1;}}

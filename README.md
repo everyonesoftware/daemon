@@ -1,20 +1,10 @@
 # Daemon
 
-<!-- current-downloads:start -->
-## Current downloads
+## Downloads
 
-Each platform keeps its independently verified version and original download URL.
+[Latest release](https://github.com/everyonesoftware/daemon/releases/latest)
 
-| Platform | Version | Download | Status |
-| --- | --- | --- | --- |
-| Windows x64 | 0.1.158 | [Download installer (.exe)](https://github.com/everyonesoftware/daemon/releases/download/v0.1.158/DaemonWindows-0.1.158-win-x64-Setup.exe) · [SHA-256](https://github.com/everyonesoftware/daemon/releases/download/v0.1.158/DaemonWindows-0.1.158-win-x64-Setup.exe.sha256) | Unsigned alpha; Windows may display a security warning. Requires your Daemon server. |
-| Android | 0.1.158 | [Download APK](https://github.com/everyonesoftware/daemon/releases/download/v0.1.158/Daemon-android-0.1.158.apk) · [SHA-256](https://github.com/everyonesoftware/daemon/releases/download/v0.1.158/Daemon-android-0.1.158.apk.sha256) | Signed alpha; user-consented installation. Requires your Daemon server. |
-| Container / Web server | 158 | `ghcr.io/everyonesoftware/daemon:158` · [Publication manifest](https://github.com/everyonesoftware/daemon/releases/download/v0.1.158/daemon-container-release.json) | [Deployment instructions](https://github.com/everyonesoftware/daemon/blob/main/README.md#run-locally); requires server and local Daemon account. |
-
-Unchanged platforms are not rebuilt, copied, or relabeled for newer project releases. Native clients connect to your self-hosted server; they do not include a model runtime.
-<!-- current-downloads:end -->
-
-[Native release and download verification](docs/NATIVE-RELEASES.md) explains selective builds, platform signing, and read-only table previews.
+[Native release and download verification](docs/NATIVE-RELEASES.md) explains selective builds, platform signing, and read-only release-table previews.
 
 A private, self-hosted chatbot for a small household, formerly Agent. Each person creates a local Daemon account, connects their own ChatGPT account, and gets separate saved conversations. User accounts, sessions, and conversation histories are stored in a local SQLite database; no hosted identity or database service is used.
 

@@ -368,5 +368,5 @@ jobs:
       - name: Publish new platform bytes without clobber and read exact assets back
         if: needs.android.result == 'success' || needs.windows.result == 'success' || needs.publish.result == 'success'
         run: node scripts/native-release.mjs publish --repository "$GH_REPO" --directory dist
-      - name: Refresh both Current downloads tables from the same verified inventory
+      - name: Refresh the release description downloads table from the verified inventory
         run: node scripts/current-downloads.mjs --repository "$GH_REPO" --output-directory dist/current-downloads --publish

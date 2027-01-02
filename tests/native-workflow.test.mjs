@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 const workflow=readFileSync(new URL('../.github/workflows/publish-image.yml',import.meta.url),'utf8').replaceAll('\r\n','\n');
-test('single push workflow uses mandatory shared verify, one job/platform, skipped-compatible release and unconditional table repair',()=>{
+test('single push workflow uses mandatory shared verify, one job/platform, skipped-compatible release and unconditional release-table repair',()=>{
  const jobs=[...workflow.matchAll(/^  ([a-z_]+):\n(?=    (?:name|outputs|needs|runs-on|if):)/gm)].map(m=>m[1]);
  for(const name of ['verify','publish','android','windows','release'])assert.equal(jobs.filter(j=>j===name).length,1,name);
  assert.match(workflow,/android: \$\{\{ steps\.selection\.outputs\.android \}\}/);

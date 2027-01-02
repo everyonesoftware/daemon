@@ -111,14 +111,8 @@ test('Current downloads never rewrites a historical release description even if 
   const {remote,addRelease}=remoteFixture();
   const historical=addRelease(7,all(inventory(7,true)),true);
   const current=addRelease(8,inventory(8).android);
-  let readme='# Daemon\n';
   remote.api=(path,{method,data}={})=>{
-    if(path==='')return {default_branch:'main'};
     if(path.startsWith('actions/runs'))return [{workflow_runs:[]}];
-    if(path.startsWith('contents/README.md')) {
-      if(method==='PUT')readme=Buffer.from(data.content,'base64').toString();
-      return {sha:'blob',encoding:'base64',content:Buffer.from(readme).toString('base64')};
-    }
     if(path===`releases/${current.id}`) {
       if(method==='PATCH')current.body=data.body;
       return {...current};
